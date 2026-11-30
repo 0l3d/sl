@@ -102,16 +102,15 @@ static int find_outer_local(const char *name, unsigned long hash, int *depth) {
 }
 
 char *sl_bytes_copy(const char *bytes, size_t length) {
-  if (bytes == NULL && length != 0)
+  if (bytes == NULL || length == 0)
     return NULL;
 
   char *copy = smalloc(NULL, length);
 
-  if (copy == NULL && length != 0)
+  if (copy == NULL)
     return NULL;
 
-  if (length != 0)
-    memcpy(copy, bytes, length);
+  memcpy(copy, bytes, length);
 
   return copy;
 }
