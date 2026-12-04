@@ -1466,6 +1466,11 @@ void compile_sl_function_call(struct SL_Code *code, const char *name,
   struct SL_L_Function lfunc = {0};
   if (function.total_arguments > 0 || function.vaargs == 1 ||
       function.linked_function == 1) {
+    if (current_token + 2 >= code->token_count ||
+        tokens[current_token + 2] == NULL)
+      sl_throw_an_error(*code, tokens, call_token, max_tokens,
+                        "MISSING ')'!",
+                        "Expected: close the function call with ')'.");
     if (tokens[current_token + 2][0] != ')') {
       current_token += 2;
       int vaargs_counter = 0;
@@ -1475,6 +1480,10 @@ void compile_sl_function_call(struct SL_Code *code, const char *name,
       while (current_token < code->token_count) {
         int commapos =
             sl_where_is_next_comma(tokens, current_token, code->token_count);
+        if (commapos < 0)
+          sl_throw_an_error(*code, tokens, call_token, max_tokens,
+                            "MISSING ')'!",
+                            "Expected: close the function call with ')'.");
         if (function.linked_function == 1) {
           lfunc.argument_indexes[lfunc.total_arguments] = code->total_vars;
           sl_expression_solver(code, tokens, types, &current_token, commapos);
@@ -1511,7 +1520,8 @@ void compile_sl_function_call(struct SL_Code *code, const char *name,
       }
     }
   } else if (function.total_arguments == 0) {
-	if (tokens[current_token + 1] && tokens[current_token + 2] &&
+	if (current_token + 2 < code->token_count && tokens[current_token + 1] &&
+        tokens[current_token + 2] &&
         tokens[current_token + 2][0] != ')')
 		sl_throw_an_error(*code, tokens, call_token, max_tokens,
                         "TOO MANY ARGUMENTS!",
@@ -1600,6 +1610,10 @@ static void resolve_variable(struct SL_Code *code_s, char *expression[],
       int arg_count = 0;
       if (expression[token_idx + 1] && expression[token_idx + 1][0] == '(') {
         token_idx += 2;
+        if (token_idx >= max_tokens || expression[token_idx] == NULL)
+          sl_throw_an_error(*code_s, expression, old_curr, max_tokens,
+                            "MISSING ')'!",
+                            "Expected: close the function call with ')'.");
         if (expression[token_idx][0] != ')') {
           while (token_idx < max_tokens) {
             int commapos =
@@ -4206,6 +4220,9 @@ struct SL_Variable sl_init_sl_parser(struct SL_Code *code_s) {
       }
     } break;
     }
+    if (current_token < -1)
+      sl_throw_an_error(*code_s, code_s->code, 0, code_s->token_count,
+                        "SYNTAX ERROR!", "Expected: a well-formed statement.");
   }
 
   return return_val;
