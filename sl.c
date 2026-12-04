@@ -2867,6 +2867,26 @@ static inline void vm_collapse_pair_to_boolean(struct SL_Code *code,
   code->obj.stack_size--;
 }
 
+static inline long vm_div_long(long a, long b) {
+  return b == -1 ? (long)(0UL - (unsigned long)a) : a / b;
+}
+
+static inline long vm_mod_long(long a, long b) {
+  return b == -1 ? 0 : a % b;
+}
+
+static inline intmax_t vm_div_max(intmax_t a, intmax_t b) {
+  return b == -1 ? (intmax_t)(0 - (uintmax_t)a) : a / b;
+}
+
+static inline intmax_t vm_mod_max(intmax_t a, intmax_t b) {
+  return b == -1 ? 0 : a % b;
+}
+
+static inline int vm_shift_count_valid(intmax_t count, size_t type_size) {
+  return count >= 0 && count < (intmax_t)(type_size * 8);
+}
+
 #define VM_FAST_NUMERIC(DOUBLE_EXPR, INTEGER_EXPR)                             \
   {                                                                            \
     struct SL_Variable *lhs, *rhs;                                             \
@@ -2887,14 +2907,14 @@ static inline void vm_collapse_pair_to_boolean(struct SL_Code *code,
 
 #define VM_FAST_DIVISION                                                       \
   VM_FAST_NUMERIC(rhs->valf != 0 ? lhs->valf / rhs->valf : 0,                  \
-                  rhs->vali != 0 ? lhs->vali / rhs->vali : 0)
+                  rhs->vali != 0 ? vm_div_long(lhs->vali, rhs->vali) : 0)
 
 #define VM_FAST_MODULO                                                         \
   {                                                                            \
     struct SL_Variable *lhs, *rhs;                                             \
     if (vm_top_pair_plain_matched(code, &lhs, &rhs) && lhs->type == INTEGER && \
         rhs->vali != 0) {                                                      \
-      vm_collapse_pair_to_integer(code, lhs->vali % rhs->vali);                \
+      vm_collapse_pair_to_integer(code, vm_mod_long(lhs->vali, rhs->vali));    \
       break;                                                                   \
     }                                                                          \
   }
@@ -2940,10 +2960,17 @@ vm_call_native(struct SL_Code *code, uint32_t func_idx, uint32_t arg_count) {
   struct SL_Variable result =
       code->funcs[func_idx].funcr(code, lfunc, code->funcs[func_idx]);
 
-  if (result.type == STRING && result.vals != NULL) {
+  if (result.vals != NULL &&
+      (result.type == STRING || result.type == RETURN ||
+       result.type == BYTES)) {
     for (int i = starting_index; i < code->total_vars; i++) {
-      if (result.vals == code->vars[i].vals) {
-        result.vals = strdup(result.vals);
+      enum SL_Types var_type = code->vars[i].type;
+      if ((var_type == STRING || var_type == RETURN || var_type == BYTES) &&
+          result.vals == code->vars[i].vals) {
+        if (result.type == BYTES)
+          result.vals = sl_bytes_copy(result.vals, result.length);
+        else
+          result.vals = strdup(result.vals);
         break;
       }
     }
@@ -3456,7 +3483,7 @@ break;
       switch (left.type) {
       case INTEGER:
         if (right.vali != 0)
-          result.vali = left.vali / right.vali;
+          result.vali = vm_div_long(left.vali, right.vali);
         break;
       case DOUBLE:
         if (right.valf != 0)
@@ -3464,11 +3491,11 @@ break;
         break;
       case BOOLEAN:
         if (right.valb != 0)
-          result.valb = left.valb / right.valb;
+          result.valb = vm_div_long(left.valb, right.valb);
         break;
       case LONG:
         if (right.valh != 0)
-          result.valh = left.valh / right.valh;
+          result.valh = vm_div_max(left.valh, right.valh);
         break;
       default:
         break;
@@ -3488,9 +3515,9 @@ break;
       struct SL_Variable result = {0};
       result.type = left.type;
       if (left.type == INTEGER)
-        result.vali = left.vali % right.vali;
+        result.vali = vm_mod_long(left.vali, right.vali);
       else if (left.type == LONG)
-        result.valh = left.valh % right.valh;
+        result.valh = vm_mod_max(left.valh, right.valh);
       push(code, result);
       sl_free_variable(&left);
       sl_free_variable(&right);
@@ -3552,10 +3579,17 @@ break;
       vm_prepare_operands(code, &left, &right, pc - 1);
       struct SL_Variable result = {0};
       result.type = left.type;
-      if (left.type == INTEGER)
+      if (left.type == INTEGER) {
+        if (!vm_shift_count_valid(right.vali, sizeof(long)))
+          sl_vm_error(code, vm_token_at(code, pc - 1), "INVALID SHIFT COUNT!",
+                      "Expected: a shift count between 0 and the bit width - 1.");
         result.vali = left.vali >> right.vali;
-      else if (left.type == LONG)
+      } else if (left.type == LONG) {
+        if (!vm_shift_count_valid(right.valh, sizeof(intmax_t)))
+          sl_vm_error(code, vm_token_at(code, pc - 1), "INVALID SHIFT COUNT!",
+                      "Expected: a shift count between 0 and the bit width - 1.");
         result.valh = left.valh >> right.valh;
+      }
       push(code, result);
       sl_free_variable(&left);
       sl_free_variable(&right);
@@ -3568,10 +3602,17 @@ break;
       vm_prepare_operands(code, &left, &right, pc - 1);
       struct SL_Variable result = {0};
       result.type = left.type;
-      if (left.type == INTEGER)
-        result.vali = left.vali << right.vali;
-      else if (left.type == LONG)
-        result.valh = left.valh << right.valh;
+      if (left.type == INTEGER) {
+        if (!vm_shift_count_valid(right.vali, sizeof(long)))
+          sl_vm_error(code, vm_token_at(code, pc - 1), "INVALID SHIFT COUNT!",
+                      "Expected: a shift count between 0 and the bit width - 1.");
+        result.vali = (long)((unsigned long)left.vali << right.vali);
+      } else if (left.type == LONG) {
+        if (!vm_shift_count_valid(right.valh, sizeof(intmax_t)))
+          sl_vm_error(code, vm_token_at(code, pc - 1), "INVALID SHIFT COUNT!",
+                      "Expected: a shift count between 0 and the bit width - 1.");
+        result.valh = (intmax_t)((uintmax_t)left.valh << right.valh);
+      }
       push(code, result);
       sl_free_variable(&left);
       sl_free_variable(&right);
