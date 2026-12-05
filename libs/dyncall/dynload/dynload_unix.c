@@ -36,6 +36,7 @@
 #include "dynload.h"
 #include "../dyncall/dyncall_macros.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #if defined(__GLIBC__)
@@ -53,7 +54,13 @@
 
 DLLib* dlLoadLibrary(const char* libPath)
 {
-  return (DLLib*)dlopen(libPath, RTLD_NOW|RTLD_GLOBAL); /*@@@ should use RTLD_LAZY, maybe?*/
+  /*@@ should use RTLD_LAZY maybe?*/
+  DLLib* lib = (DLLib*)dlopen(libPath, RTLD_NOW | RTLD_GLOBAL);
+
+  if (lib == NULL)
+    fprintf(stderr, "dlopen failed: %s\n", dlerror());
+
+  return lib;
 }
 
 
