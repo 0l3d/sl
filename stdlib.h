@@ -72,6 +72,12 @@
 #define LIB_ROOT "sl_libraries"
 /* SL 3RD_PARTY */
 
+#ifdef MSG_NOSIGNAL
+#define SL_SEND_NOSIGNAL MSG_NOSIGNAL
+#else
+#define SL_SEND_NOSIGNAL 0
+#endif
+
 /* SL INFO TABLE */
 #define SL_LIST -1
 #define SL_COLLECTION -2
@@ -356,6 +362,7 @@ int create_new_list(int capacity, int fixed) {
   LISTS[real_count].capacity = capacity;
   LISTS[real_count].current = 0;
   LISTS[real_count].fixed = fixed;
+  LISTS[real_count].still_reachable = 1;
 
   if (fixed) {
     LISTS[real_count].size = capacity;
@@ -437,7 +444,7 @@ void mark_list(int index) {
   for (int i = 0; i < LISTS[index].size; i++) {
     struct SL_Variable *var = &LISTS[index].vars[i];
 
-    if (var->type == SL_LIST) {
+    if (var->info == SL_LIST) {
       mark_list(var->vali);
     }
   }
@@ -474,6 +481,13 @@ void list_garbage_collector(struct SL_Code code) {
 }
 
 struct SL_Variable list_pop(struct SL_List *list) {
+  if (list == NULL || list->size <= 0) {
+    struct SL_Variable empty = {0};
+    empty.type = ERROR;
+    empty.vals = "Cannot pop from an empty list.";
+    return empty;
+  }
+
   struct SL_Variable ret = sl_copy_variable(list->vars[list->size - 1]);
 
   if (list->vars[list->size - 1].name != NULL) {
@@ -482,7 +496,8 @@ struct SL_Variable list_pop(struct SL_List *list) {
   }
 
   if ((list->vars[list->size - 1].type == STRING ||
-       list->vars[list->size - 1].type == RETURN) &&
+       list->vars[list->size - 1].type == RETURN ||
+       list->vars[list->size - 1].type == BYTES) &&
       list->vars[list->size - 1].vals != NULL) {
     free(list->vars[list->size - 1].vals);
     list->vars[list->size - 1].vals = NULL;
@@ -517,7 +532,8 @@ int list_remove(struct SL_List *list, int index) {
   if (index < 0 || index >= list->size)
     return 0;
 
-  if ((list->vars[index].type == STRING || list->vars[index].type == RETURN) &&
+  if ((list->vars[index].type == STRING || list->vars[index].type == RETURN ||
+       list->vars[index].type == BYTES) &&
       list->vars[index].vals != NULL) {
     free(list->vars[index].vals);
     list->vars[index].vals = NULL;
@@ -1811,6 +1827,11 @@ struct SL_Variable dyn_open_lib_fn(struct SL_Code *code,
   }
 
   struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
+  if (first_arg.type != STRING) {
+    return_var.type = ERROR;
+    return_var.vals = "Expected STRING path on dyn.open_lib.";
+    return return_var;
+  }
   char *path = sl_string_getter(first_arg.vals);
 
   DLLib *lib = dlLoadLibrary(path);
@@ -1848,6 +1869,12 @@ struct SL_Variable dyn_find_symbol_fn(struct SL_Code *code,
     return return_var;
   }
 
+  if (sym_arg.type != STRING) {
+    return_var.type = ERROR;
+    return_var.vals = "Expected STRING symbol name on dyn.find_symbol.";
+    return return_var;
+  }
+
   char *sym_name = sl_string_getter(sym_arg.vals);
 
   void *symbol = dlFindSymbol(lib, sym_name);
@@ -1862,6 +1889,13 @@ struct SL_Variable dyn_find_symbol_fn(struct SL_Code *code,
   return_var.type = POINTER;
   return_var.valp = symbol;
   return return_var;
+}
+
+static void sl_dyn_free_strings(char **strings, int count) {
+  for (int i = 0; i < count; i++) {
+    free(strings[i]);
+  }
+  free(strings);
 }
 
 struct SL_Variable dyn_call_fn(struct SL_Code *code, struct SL_L_Function func,
@@ -1934,6 +1968,7 @@ struct SL_Variable dyn_call_fn(struct SL_Code *code, struct SL_L_Function func,
 
           if (!sl_dynstruct_ensure_buffer(maybe)) {
             dcFree(vm);
+            sl_dyn_free_strings(allocated_strings, alloc_count);
             return_var.type = ERROR;
             return_var.vals =
                 "Aggregate instance buffer not initialized on dyn.call.";
@@ -1948,6 +1983,7 @@ struct SL_Variable dyn_call_fn(struct SL_Code *code, struct SL_L_Function func,
 
           if (!ptrval) {
             dcFree(vm);
+            sl_dyn_free_strings(allocated_strings, alloc_count);
             return_var.type = ERROR;
             return_var.vals =
                 "Aggregate pointer is NULL for PTR-mode struct on dyn.call.";
@@ -1960,6 +1996,7 @@ struct SL_Variable dyn_call_fn(struct SL_Code *code, struct SL_L_Function func,
 
           if (!sl_dynstruct_ensure_buffer(maybe)) {
             dcFree(vm);
+            sl_dyn_free_strings(allocated_strings, alloc_count);
             return_var.type = ERROR;
             return_var.vals = "Struct buffer not initialized on dyn.call.";
             return return_var;
@@ -2054,13 +2091,18 @@ struct SL_Variable dyn_free_fn(struct SL_Code *code, struct SL_L_Function func,
   struct SL_Variable return_var = {0};
   if (func.total_arguments < 1) {
     return_var.type = ERROR;
-    return_var.vals = "Error usage at dyn.call! Not enough arguments.";
+    return_var.vals = "Error usage at dyn.free! Not enough arguments.";
     return return_var;
   }
 
   struct SL_Variable handle_arg = sl_get_argument(*code, func, 0);
 
   DLLib *lib = (DLLib *)handle_arg.valp;
+  if (!lib) {
+    return_var.type = ERROR;
+    return_var.vals = "Invalid library handle on dyn.free.";
+    return return_var;
+  }
   dlFreeLibrary(lib);
 
   return_var.type = BOOLEAN;
@@ -5778,33 +5820,22 @@ struct SL_Variable List_copy_fn(struct SL_Code *code, struct SL_L_Function func,
     return return_var;
   }
 
-  struct SL_List *src_list = &LISTS[first_arg.vali];
-
-  int new_list_index = LISTS_count++;
-  struct SL_List *dest_list = &LISTS[new_list_index];
-
-  dest_list->size = src_list->size;
-
-  if (src_list->size > 0) {
-    dest_list->vars = (struct SL_Variable *)smalloc(&return_var, src_list->size *
-                                                    sizeof(struct SL_Variable));
-    if (return_var.type == ERROR) {
-      fprintf(stderr, "error in List_copy_fn(): %s\n",
-              return_var.vals);
-      /* we must free all memory allocated here before returning */
-      return return_var;
-    }
-
-    for (int i = 0; i < src_list->size; i++) {
-      dest_list->vars[i] = sl_copy_variable(src_list->vars[i]);
-    }
-  } else {
-    dest_list->vars = NULL;
+  int new_list_index = create_new_list(
+      LISTS[first_arg.vali].size > 0 ? LISTS[first_arg.vali].size : 8, 0);
+  if (new_list_index < 0) {
+    return_var.type = ERROR;
+    return_var.vals = "Could not allocate list copy.";
+    return return_var;
   }
-
+  struct SL_List *src_list = &LISTS[first_arg.vali];
+  struct SL_List *dest_list = &LISTS[new_list_index];
+  for (int i = 0; i < src_list->size; i++) {
+    dest_list->vars[i] = sl_copy_variable(src_list->vars[i]);
+  }
+  dest_list->size = src_list->size;
   return_var.type = INTEGER;
   return_var.vali = new_list_index;
-
+  return_var.info = SL_LIST;
   return return_var;
 }
 
@@ -6696,7 +6727,12 @@ struct SL_Variable net_recv_win_fn(struct SL_Code *code,
     }
   }
 
-  char *buffer = smalloc(&return_var, buffer_size);
+  if (buffer_size <= 0) {
+    return_var.type = ERROR;
+    return_var.vals = "Buffer size must be positive on net.recv.";
+    return return_var;
+  }
+  char *buffer = smalloc(&return_var, (size_t)buffer_size + 1);
   if (return_var.type == ERROR) {
     fprintf(stderr, "error in net_recv_win_fn(): %s\nfailed to allocate memory for buffer of size %zu\n", 
             return_var.vals, buffer_size);
@@ -6719,7 +6755,7 @@ struct SL_Variable net_recv_win_fn(struct SL_Code *code,
   }
 
   return_var.type = STRING;
-  buffer[read_size < buffer_size ? read_size : buffer_size - 1] = '\0';
+  buffer[read_size] = '\0';
   return_var.vals = strdup(buffer);
   free(buffer);
   return return_var;
@@ -7394,16 +7430,21 @@ struct SL_Variable net_recv_posix_fn(struct SL_Code *code,
     buffer_size = second_arg.vali;
     if (func.total_arguments > 2) {
       gotflag = 1;
-      if (second_arg.type != INTEGER) {
+      third_arg = sl_get_argument(*code, func, 2);
+      if (third_arg.type != INTEGER) {
         struct SL_Variable return_var = {0};
         return_var.type = ERROR;
         return_var.vals = "Flag argument must be typed as int! on net.recv.";
         return return_var;
       }
-      third_arg = sl_get_argument(*code, func, 2);
     }
   }
-  char *buffer = smalloc(&return_var, buffer_size);
+  if (buffer_size <= 0) {
+    return_var.type = ERROR;
+    return_var.vals = "Buffer size must be positive on net.recv.";
+    return return_var;
+  }
+  char *buffer = smalloc(&return_var, (size_t)buffer_size + 1);
   if (return_var.type == ERROR) {
     fprintf(stderr, "error in net_recv_posix_fn(): %s\nfailed to allocate buffer of size %d\n", 
             return_var.vals, buffer_size);
@@ -7416,6 +7457,7 @@ struct SL_Variable net_recv_posix_fn(struct SL_Code *code,
   else
     read_size = recv(first_arg.vali, buffer, buffer_size, 0);
   if (read_size <= 0) {
+    free(buffer);
     return_var.type = ERROR;
     return_var.vals = "Nothing received from client.";
     return return_var;
@@ -7560,7 +7602,7 @@ struct SL_Variable net_zero_fd_posix_fn(struct SL_Code *code,
         "First and second argument must be typed as fd! on net.zero_fd.";
     return return_var;
   }
-  if (first_arg.vali > fd_list_size) {
+  if (first_arg.vali < 0 || first_arg.vali >= fd_list_size) {
     return_var.type = ERROR;
     return_var.vals = "FD Not found!";
     return return_var;
@@ -7588,7 +7630,8 @@ struct SL_Variable net_add_fd_posix_fn(struct SL_Code *code,
         "All arguments must be typed as socket_fd and fd! on net.add_fd.";
     return return_var;
   }
-  if (second_arg.vali < 0 || second_arg.vali >= fd_list_size) {
+  if (second_arg.vali < 0 || second_arg.vali >= fd_list_size ||
+      first_arg.vali < 0 || first_arg.vali >= FD_SETSIZE) {
     return_var.type = ERROR;
     return_var.vals = "FD Not found!";
     return return_var;
@@ -7616,7 +7659,8 @@ struct SL_Variable net_check_fd_posix_fn(struct SL_Code *code,
         "All arguments must be typed as socket_fd and fd! on net.check_fd.";
     return return_var;
   }
-  if (second_arg.vali < 0 || second_arg.vali >= fd_list_size) {
+  if (second_arg.vali < 0 || second_arg.vali >= fd_list_size ||
+      first_arg.vali < 0 || first_arg.vali >= FD_SETSIZE) {
     return_var.type = ERROR;
     return_var.vals = "FD Not found!";
     return return_var;
@@ -7646,7 +7690,8 @@ struct SL_Variable net_remove_fd_posix_fn(struct SL_Code *code,
         "All arguments must be typed as socket_fd and fd! on net.remove_fd.";
     return return_var;
   }
-  if (second_arg.vali < 0 || second_arg.vali >= fd_list_size) {
+  if (second_arg.vali < 0 || second_arg.vali >= fd_list_size ||
+      first_arg.vali < 0 || first_arg.vali >= FD_SETSIZE) {
     return_var.type = ERROR;
     return_var.vals = "FD Not found!";
     return return_var;
@@ -7804,7 +7849,7 @@ struct SL_Variable net_send_posix_fn(struct SL_Code *code,
   if (gotflag == 1)
     send(first_arg.vali, buffer, strlen(buffer), third_arg.vali);
   else
-    send(first_arg.vali, buffer, strlen(buffer), 0);
+    send(first_arg.vali, buffer, strlen(buffer), SL_SEND_NOSIGNAL);
   free(buffer);
   return return_var;
 }
