@@ -6921,8 +6921,6 @@ struct SL_Variable net_send_win_fn(struct SL_Code *code,
   return return_var;
 }
 
-/* WINDOWS_CODE */
-
 bool win_condition(int res) {
   return (res < 0);
 }
@@ -7515,16 +7513,14 @@ struct SL_Variable net_recv_posix_fn(struct SL_Code *code,
   return return_var;
 }
 
-/* UNIX_CODE */
-
-bool unix_condition(int res) {
+bool posix_condition(int res) {
   return (res < 0);
 }
 
 struct SL_Variable net_select_posix_fn(struct SL_Code *code,
                                      struct SL_L_Function func,
                                      struct SL_Function rfunc) {
-  return net_select_generic_fn(code, func, rfunc, unix_condition);
+  return net_select_generic_fn(code, func, rfunc, posix_condition);
 }
 
 
