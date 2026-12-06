@@ -3889,6 +3889,10 @@ struct SL_Variable types_sizeof_fn(struct SL_Code *code,
       free(string);
       break;
     }
+	case BYTES: {
+	  total_size += arg.length;
+      break;
+    }
 
     default:
       return_var.type = ERROR;
@@ -3948,7 +3952,10 @@ struct SL_Variable types_pack_fn(struct SL_Code *code,
       free(string);
       break;
     }
-
+	case BYTES: {
+	  total_size += arg.length;
+      break;
+    }
     default:
       return_var.type = ERROR;
       return_var.vals = "Unsupported type in types.pack.";
@@ -4020,7 +4027,24 @@ struct SL_Variable types_pack_fn(struct SL_Code *code,
       free(string);
       break;
     }
+	case BYTES: {
+      char *bytes = sl_bytes_copy(arg.vals, arg.length);
 
+      if (bytes == NULL) {
+        free(buffer);
+
+        return_var.type = ERROR;
+        return_var.vals = "Could not get bytes argument.";
+        return return_var;
+      }
+
+      memcpy(buffer + offset, bytes, arg.length);
+
+      offset += arg.length;
+
+      free(bytes);
+      break;
+    }
     default:
       free(buffer);
 
