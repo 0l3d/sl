@@ -1826,25 +1826,35 @@ struct SL_Variable dyn_open_lib_fn(struct SL_Code *code,
     return return_var;
   }
 
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-  if (first_arg.type != STRING) {
-    return_var.type = ERROR;
-    return_var.vals = "Expected STRING path on dyn.open_lib.";
+  /* iterate through all arguments to the function */
+  for (int i = 0; i < func.total_arguments; i++) {
+    struct SL_Variable arg = sl_get_argument(*code, func, i);
+
+    if (arg.type != STRING) {
+      return_var.type = ERROR;
+      return_var.vals = "Expected STRING path on dyn.open_lib.";
+      return return_var;
+    }
+
+    char *path = sl_string_getter(arg.vals);
+
+    DLLib *lib = dlLoadLibrary(path);
+
+    free(path);
+
+    if (!lib) {
+      continue;
+    }
+
+    return_var.type = POINTER;
+    return_var.valp = (void *)lib;
+
     return return_var;
   }
-  char *path = sl_string_getter(first_arg.vals);
 
-  DLLib *lib = dlLoadLibrary(path);
-  free(path);
+  return_var.type = ERROR;
+  return_var.vals = "Failed to load any dynamic library.";
 
-  if (!lib) {
-    return_var.type = ERROR;
-    return_var.vals = "Failed to load dynamic library.";
-    return return_var;
-  }
-
-  return_var.type = POINTER;
-  return_var.valp = (void *)lib;
   return return_var;
 }
 
