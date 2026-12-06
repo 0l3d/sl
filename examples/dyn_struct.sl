@@ -2,7 +2,6 @@ use("dyn")
 
 var lib = dyn.open_lib("./test.so")
 
-
 var function = dyn.find_symbol($lib, "print_struct")
 
 var struct = dyn.create_struct(
