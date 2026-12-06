@@ -1827,8 +1827,7 @@ struct SL_Variable dyn_open_lib_fn(struct SL_Code *code,
   }
 
   /* iterate through all arguments to the function */
-  for (int i = 0; i < func.total_arguments; i++)
-  {
+  for (int i = 0; i < func.total_arguments; i++) {
     struct SL_Variable arg = sl_get_argument(*code, func, i);
 
     if (arg.type != STRING) {
@@ -1843,8 +1842,9 @@ struct SL_Variable dyn_open_lib_fn(struct SL_Code *code,
 
     free(path);
 
-    if (lib == NULL)
+    if (!lib) {
       continue;
+    }
 
     return_var.type = POINTER;
     return_var.valp = (void *)lib;
