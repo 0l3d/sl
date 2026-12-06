@@ -2,4 +2,4 @@
 Release name follows the 2.0.x release family.  
   
 ## Release Notes
-- Security fixes
+- dyn.open_lib callback feature.
