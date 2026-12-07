@@ -6585,10 +6585,9 @@ struct SL_Variable net_accept_generic_fn(struct SL_Code *code,
   return return_var;
 }
 
-struct SL_Variable console_bgcolor_win_fn(struct SL_Code *code,
+struct SL_Variable console_bgcolor_generic_fn(struct SL_Code *code,
                                           struct SL_L_Function func,
                                           struct SL_Function rfunc) {
-
   struct SL_Variable return_var = {0};
   if (func.total_arguments < 1) {
     return_var.type = ERROR;
@@ -10876,6 +10875,7 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
       sl_add_fixed_int(code, "COLOR_BRIGHT_MAGENTA", SL_COLOR_BRIGHT_MAGENTA);
       sl_add_fixed_int(code, "COLOR_BRIGHT_CYAN", SL_COLOR_BRIGHT_CYAN);
       sl_add_fixed_int(code, "COLOR_BRIGHT_WHITE", SL_COLOR_BRIGHT_WHITE);
+      sl_add_func(code, "console.background_color", console_bgcolor_generic_fn);
 #ifdef _WIN32
       /* For windows, i just read windows-console.pdf from microsoft. */
       hStdIn = GetStdHandle(STD_INPUT_HANDLE);
@@ -10916,7 +10916,6 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
       OldColorAttrs = csbiInfo.wAttributes;
       sl_add_func(code, "console.clear", console_clear_win_fn);
       sl_add_func(code, "console.foreground_color", console_fgcolor_win_fn);
-      sl_add_func(code, "console.background_color", console_bgcolor_win_fn);
       sl_add_func(code, "console.cursor_position",
                   console_cursor_position_win_fn);
       sl_add_func(code, "console.raw_mode", console_raw_mode_win_fn);
@@ -10949,7 +10948,6 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
       atexit(disableRawMode);
       sl_add_func(code, "console.clear", console_clear_posix_fn);
       sl_add_func(code, "console.foreground_color", console_fgcolor_posix_fn);
-      sl_add_func(code, "console.background_color", console_bgcolor_posix_fn);
       sl_add_func(code, "console.cursor_position",
                   console_cursor_position_posix_fn);
       sl_add_func(code, "console.raw_mode", console_raw_mode_posix_fn);
