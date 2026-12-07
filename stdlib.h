@@ -6584,6 +6584,95 @@ struct SL_Variable net_accept_generic_fn(struct SL_Code *code,
   return_var.vali = (int)client_socket;
   return return_var;
 }
+
+struct SL_Variable console_bgcolor_win_fn(struct SL_Code *code,
+                                          struct SL_L_Function func,
+                                          struct SL_Function rfunc) {
+
+  struct SL_Variable return_var = {0};
+  if (func.total_arguments < 1) {
+    return_var.type = ERROR;
+    return_var.vals =
+        "Error usage at console.background_color! Not enough arguments.";
+    return return_var;
+  }
+
+  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
+
+#ifdef _WIN32
+  if (first_arg.type != INTEGER) {
+    return_var.vals = "All items must be typed as COLOR(integer fixed) on "
+                      "console.background_color";
+  }
+#endif
+
+  const char *color_seq = "\x1b[49m";
+  switch (first_arg.vali) {
+  case SL_COLOR_BLACK:
+    color_seq = "\x1b[40m";
+    break;
+  case SL_COLOR_RED:
+    color_seq = "\x1b[41m";
+    break;
+  case SL_COLOR_GREEN:
+    color_seq = "\x1b[42m";
+    break;
+  case SL_COLOR_YELLOW:
+    color_seq = "\x1b[43m";
+    break;
+  case SL_COLOR_BLUE:
+    color_seq = "\x1b[44m";
+    break;
+  case SL_COLOR_MAGENTA:
+    color_seq = "\x1b[45m";
+    break;
+  case SL_COLOR_CYAN:
+    color_seq = "\x1b[46m";
+    break;
+  case SL_COLOR_WHITE:
+    color_seq = "\x1b[47m";
+    break;
+
+  case SL_COLOR_BRIGHT_BLACK:
+    color_seq = "\x1b[100m";
+    break;
+  case SL_COLOR_BRIGHT_RED:
+    color_seq = "\x1b[101m";
+    break;
+  case SL_COLOR_BRIGHT_GREEN:
+    color_seq = "\x1b[102m";
+    break;
+  case SL_COLOR_BRIGHT_YELLOW:
+    color_seq = "\x1b[103m";
+    break;
+  case SL_COLOR_BRIGHT_BLUE:
+    color_seq = "\x1b[104m";
+    break;
+  case SL_COLOR_BRIGHT_MAGENTA:
+    color_seq = "\x1b[105m";
+    break;
+  case SL_COLOR_BRIGHT_CYAN:
+    color_seq = "\x1b[106m";
+    break;
+  case SL_COLOR_BRIGHT_WHITE:
+    color_seq = "\x1b[107m";
+    break;
+  case SL_COLOR_DEFAULT:
+  default:
+    color_seq = "\x1b[49m";
+    break;
+  }
+
+  if (!sl_console_write_cstr(color_seq)) {
+    return_var.type = ERROR;
+    return_var.vals = "Failed to set background color.";
+    return return_var;
+  }
+  return_var.type = BOOLEAN;
+  return_var.valb = 1;
+  return return_var;
+}
+
 struct SL_Variable net_bind_generic_fn(struct SL_Code *code,
                                    struct SL_L_Function func,
                                    struct SL_Function rfunc) {
