@@ -6835,45 +6835,6 @@ struct SL_Variable net_select_generic_fn(struct SL_Code *code,
 /* NET */
 #ifdef ENABLE_NET
 #ifdef _WIN32
-struct SL_Variable net_accept_win_fn(struct SL_Code *code,
-                                     struct SL_L_Function func,
-                                     struct SL_Function rfunc) {
-  if (func.total_arguments < 1) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "Error usage at net.accept! Not enough arguments.";
-    return return_var;
-  }
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-  struct SL_Variable return_var = {0};
-  struct sockaddr_in client_addr;
-
-
-
-
-  if (first_arg.type != INTEGER) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals =
-        "First argument must be typed as socket_fd! on net.accept.";
-    return return_var;
-  }
-
-  int client_len = sizeof(client_addr);
-  SOCKET client_socket = accept((SOCKET)first_arg.vali,
-                                (struct sockaddr *)&client_addr, &client_len);
-
-  if (client_socket == INVALID_SOCKET) {
-    return_var.type = ERROR;
-    return_var.vals = "Socket failed to accept client.";
-    return return_var;
-  }
-
-  return_var.type = INTEGER;
-  return_var.vali = (int)client_socket;
-  return return_var;
-}
-
 struct SL_Variable net_recv_win_fn(struct SL_Code *code,
                                    struct SL_L_Function func,
                                    struct SL_Function rfunc) {
@@ -7351,33 +7312,6 @@ struct SL_Variable net_close_win_fn(struct SL_Code *code,
 }
 
 #else
-struct SL_Variable net_accept_posix_fn(struct SL_Code *code,
-                                       struct SL_L_Function func,
-                                       struct SL_Function rfunc) {
-  if (func.total_arguments < 1) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "Error usage at net.accept! Not enough arguments.";
-    return return_var;
-  }
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-  struct SL_Variable return_var = {0};
-  struct sockaddr_in client_addr;
-
-
-  socklen_t client_len = sizeof(client_addr);
-  int client_socket =
-      accept(first_arg.vali, (struct sockaddr *)&client_addr, &client_len);
-  if (client_socket < 0) {
-    return_var.type = ERROR;
-    return_var.vals = "Socket failed to accept client.";
-    return return_var;
-  }
-  return_var.type = INTEGER;
-  return_var.vali = client_socket;
-  return return_var;
-}
-
 struct SL_Variable net_recv_posix_fn(struct SL_Code *code,
                                      struct SL_L_Function func,
                                      struct SL_Function rfunc) {
