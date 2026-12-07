@@ -7936,7 +7936,6 @@ struct SL_Variable console_bgcolor_win_fn(struct SL_Code *code,
                                           struct SL_Function rfunc) {
 
   struct SL_Variable return_var = {0};
-
   if (func.total_arguments < 1) {
     return_var.type = ERROR;
     return_var.vals =
@@ -7952,7 +7951,6 @@ struct SL_Variable console_bgcolor_win_fn(struct SL_Code *code,
   }
 
   const char *color_seq = "\x1b[49m";
-
   switch (first_arg.vali) {
   case SL_COLOR_BLACK:
     color_seq = "\x1b[40m";
@@ -8003,7 +8001,6 @@ struct SL_Variable console_bgcolor_win_fn(struct SL_Code *code,
   case SL_COLOR_BRIGHT_WHITE:
     color_seq = "\x1b[107m";
     break;
-
   case SL_COLOR_DEFAULT:
   default:
     color_seq = "\x1b[49m";
@@ -8012,7 +8009,7 @@ struct SL_Variable console_bgcolor_win_fn(struct SL_Code *code,
 
   if (!sl_console_write_cstr(color_seq)) {
     return_var.type = ERROR;
-    return_var.vals = "Failed to set console text attribute.";
+    return_var.vals = "Failed to set background color.";
     return return_var;
   }
   return_var.type = BOOLEAN;
@@ -8783,7 +8780,6 @@ struct SL_Variable console_bgcolor_posix_fn(struct SL_Code *code,
     return_var.vals = "Failed to set background color.";
     return return_var;
   }
-
   return_var.type = BOOLEAN;
   return_var.valb = 1;
   return return_var;
