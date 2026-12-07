@@ -6542,7 +6542,107 @@ struct SL_Variable enums_create_enum_fn(struct SL_Code *code,
   }
   return return_var;
 }
+struct SL_Variable net_recv_generic_fn(struct SL_Code *code,
+                                   struct SL_L_Function func,
+                                   struct SL_Function rfunc) {
+  if (func.total_arguments < 1) {
+    struct SL_Variable return_var = {0};
+    return_var.type = ERROR;
+    return_var.vals = "Error usage at net.recv! Not enough arguments.";
+    return return_var;
+  }
 
+  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
+
+  struct SL_Variable second_arg = {0};
+  struct SL_Variable return_var = {0};
+  int buffer_size = 1024;
+  int gotflag = 0;
+  struct SL_Variable third_arg = {0};
+
+  if (first_arg.type != INTEGER) {
+    struct SL_Variable return_var = {0};
+    return_var.type = ERROR;
+    return_var.vals = "First argument must be typed as socket_fd! on net.recv.";
+    return return_var;
+  }
+
+  if (func.total_arguments > 1) {
+    second_arg = sl_get_argument(*code, func, 1);
+    if (second_arg.type != INTEGER) {
+      struct SL_Variable return_var = {0};
+      return_var.type = ERROR;
+#ifdef _WIN32
+      return_var.vals = "Buffer size argument must be integer on net.recv!";
+#else
+      return_var.vals = "Second argument must be typed as integer! on net.recv.";
+#endif
+      return return_var;
+    }
+
+    buffer_size = second_arg.vali;
+
+    if (func.total_arguments > 2) {
+      gotflag = 1;
+      third_arg = sl_get_argument(*code, func, 2);
+
+      if (third_arg.type != INTEGER) {
+        struct SL_Variable return_var = {0};
+        return_var.type = ERROR;
+#ifdef _WIN32
+        return_var.vals = "Flag argument must be integer on net.recv!";
+#else
+        return_var.vals = "Flag argument must be typed as int! on net.recv.";
+#endif
+        return return_var;
+      }
+    }
+  }
+  if (buffer_size <= 0) {
+    return_var.type = ERROR;
+    return_var.vals = "Buffer size must be positive on net.recv.";
+    return return_var;
+  }
+  char *buffer = smalloc(&return_var, (size_t)buffer_size + 1);
+  if (return_var.type == ERROR) {
+    fprintf(stderr, "error in net_recv_generic_fn(): %s\nfailed to allocate memory for buffer of size %zu\n", 
+            return_var.vals, buffer_size);
+    /* we must free all memory allocated here before returning */
+    return return_var;
+  }
+
+  int read_size = 0;
+
+  if (gotflag == 1) {
+#ifdef _WIN32
+    read_size = recv((SOCKET)first_arg.vali, buffer, buffer_size, third_arg.vali);
+#else
+    read_size = recv(first_arg.vali, buffer, buffer_size, third_arg.vali);
+#endif
+  } else {
+#ifdef _WIN32
+    read_size = recv((SOCKET)first_arg.vali, buffer, buffer_size, 0);
+#else
+    read_size = recv(first_arg.vali, buffer, buffer_size, 0);
+#endif
+  }
+#ifdef _WIN32
+  if (read_size == SOCKET_ERROR || read_size < 0) {
+#else
+  if (read_size <= 0) {
+#endif
+    return_var.type = ERROR;
+    return_var.vals = "Nothing received from client.";
+    free(buffer);
+    return return_var;
+  }
+
+  return_var.type = STRING;
+  buffer[read_size] = '\0';
+  return_var.vals = strdup(buffer);
+  free(buffer);
+  return return_var;
+}
 struct SL_Variable net_accept_generic_fn(struct SL_Code *code,
                                      struct SL_L_Function func,
                                      struct SL_Function rfunc) {
@@ -6923,110 +7023,6 @@ struct SL_Variable net_select_generic_fn(struct SL_Code *code,
 /* NET */
 #ifdef ENABLE_NET
 #ifdef _WIN32
-struct SL_Variable net_recv_win_fn(struct SL_Code *code,
-                                   struct SL_L_Function func,
-                                   struct SL_Function rfunc) {
-  if (func.total_arguments < 1) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "Error usage at net.recv! Not enough arguments.";
-    return return_var;
-  }
-
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-
-  struct SL_Variable second_arg = {0};
-  struct SL_Variable return_var = {0};
-  int buffer_size = 1024;
-  int gotflag = 0;
-  struct SL_Variable third_arg = {0};
-
-  if (first_arg.type != INTEGER) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "First argument must be typed as socket_fd! on net.recv.";
-    return return_var;
-  }
-
-  if (func.total_arguments > 1) {
-    second_arg = sl_get_argument(*code, func, 1);
-    if (second_arg.type != INTEGER) {
-      struct SL_Variable return_var = {0};
-      return_var.type = ERROR;
-#ifdef _WIN32
-      return_var.vals = "Buffer size argument must be integer on net.recv!";
-#else
-      return_var.vals = "Second argument must be typed as integer! on net.recv.";
-#endif
-      return return_var;
-    }
-
-    buffer_size = second_arg.vali;
-
-    if (func.total_arguments > 2) {
-      gotflag = 1;
-      third_arg = sl_get_argument(*code, func, 2);
-
-      if (third_arg.type != INTEGER) {
-        struct SL_Variable return_var = {0};
-        return_var.type = ERROR;
-#ifdef _WIN32
-        return_var.vals = "Flag argument must be integer on net.recv!";
-#else
-        return_var.vals = "Flag argument must be typed as int! on net.recv.";
-#endif
-        return return_var;
-      }
-    }
-  }
-
-  if (buffer_size <= 0) {
-    return_var.type = ERROR;
-    return_var.vals = "Buffer size must be positive on net.recv.";
-    return return_var;
-  }
-
-  char *buffer = smalloc(&return_var, (size_t)buffer_size + 1);
-  if (return_var.type == ERROR) {
-    fprintf(stderr, "error in net_recv_win_fn(): %s\nfailed to allocate memory for buffer of size %zu\n", 
-            return_var.vals, buffer_size);
-    /* we must free all memory allocated here before returning */
-    return return_var;
-  }
-
-  int read_size = 0;
-
-  if (gotflag == 1) {
-#ifdef _WIN32
-    read_size = recv((SOCKET)first_arg.vali, buffer, buffer_size, third_arg.vali);
-#else
-    read_size = recv(first_arg.vali, buffer, buffer_size, third_arg.vali);
-#endif
-  } else {
-#ifdef _WIN32
-    read_size = recv((SOCKET)first_arg.vali, buffer, buffer_size, 0);
-#else
-    read_size = recv(first_arg.vali, buffer, buffer_size, 0);
-#endif
-  }
-
-#ifdef _WIN32
-  if (read_size == SOCKET_ERROR || read_size < 0) {
-#else
-  if (read_size <= 0) {
-#endif
-    return_var.type = ERROR;
-    return_var.vals = "Nothing received from client.";
-    free(buffer);
-    return return_var;
-  }
-
-  return_var.type = STRING;
-  buffer[read_size] = '\0';
-  return_var.vals = strdup(buffer);
-  free(buffer);
-  return return_var;
-}
 struct SL_Variable net_send_win_fn(struct SL_Code *code,
                                    struct SL_L_Function func,
                                    struct SL_Function rfunc) {
@@ -7427,84 +7423,6 @@ struct SL_Variable net_close_win_fn(struct SL_Code *code,
 }
 
 #else
-struct SL_Variable net_recv_posix_fn(struct SL_Code *code,
-                                     struct SL_L_Function func,
-                                     struct SL_Function rfunc) {
-  if (func.total_arguments < 1) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "Error usage at net.recv! Not enough arguments.";
-    return return_var;
-  }
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-
-
-
-
-
-  if (first_arg.type != INTEGER) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "First argument must be typed as socket_fd! on net.recv.";
-    return return_var;
-  }
-
-  struct SL_Variable second_arg = {0};
-  struct SL_Variable return_var = {0};
-  int buffer_size = 1024;
-  int gotflag = 0;
-  struct SL_Variable third_arg = {0};
-  if (func.total_arguments > 1) {
-    second_arg = sl_get_argument(*code, func, 1);
-    if (second_arg.type != INTEGER) {
-      struct SL_Variable return_var = {0};
-      return_var.type = ERROR;
-      return_var.vals =
-          "Second argument must be typed as integer! on net.recv.";
-      return return_var;
-    }
-    buffer_size = second_arg.vali;
-    if (func.total_arguments > 2) {
-      gotflag = 1;
-      third_arg = sl_get_argument(*code, func, 2);
-      if (third_arg.type != INTEGER) {
-        struct SL_Variable return_var = {0};
-        return_var.type = ERROR;
-        return_var.vals = "Flag argument must be typed as int! on net.recv.";
-        return return_var;
-      }
-    }
-  }
-  if (buffer_size <= 0) {
-    return_var.type = ERROR;
-    return_var.vals = "Buffer size must be positive on net.recv.";
-    return return_var;
-  }
-  char *buffer = smalloc(&return_var, (size_t)buffer_size + 1);
-  if (return_var.type == ERROR) {
-    fprintf(stderr, "error in net_recv_posix_fn(): %s\nfailed to allocate buffer of size %d\n", 
-            return_var.vals, buffer_size);
-    /* we must free all memory allocated here before returning */
-    return return_var;
-  }
-  int read_size = 0;
-  if (gotflag == 1)
-    read_size = recv(first_arg.vali, buffer, buffer_size, third_arg.vali);
-  else
-    read_size = recv(first_arg.vali, buffer, buffer_size, 0);
-  if (read_size <= 0) {
-    free(buffer);
-    return_var.type = ERROR;
-    return_var.vals = "Nothing received from client.";
-    return return_var;
-  }
-  buffer[read_size] = '\0';
-  return_var.type = STRING;
-  return_var.vals = strdup(buffer);
-  free(buffer);
-  return return_var;
-}
-
 bool posix_condition(int res) {
   return (res < 0);
 }
@@ -11737,6 +11655,7 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
 #ifdef MSG_PARTIAL
       sl_add_fixed_int(code, "MSG_PARTIAL", MSG_PARTIAL);
 #endif
+      sl_add_func(code, "net.recv", net_recv_generic_fn);
       sl_add_func(code, "net.listen", net_listen_generic_fn);
       sl_add_func(code, "net.new_socket", net_new_socket_generic_fn);
       sl_add_func(code, "net.bind", net_bind_generic_fn);
@@ -11744,7 +11663,6 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
 #ifdef _WIN32
       WSADATA wsaData;
       WSAStartup(MAKEWORD(2, 2), &wsaData);
-      sl_add_func(code, "net.recv", net_recv_win_fn);
       sl_add_func(code, "net.send", net_send_win_fn);
       sl_add_func(code, "net.connect", net_connect_win_fn);
       sl_add_func(code, "net.select", net_select_win_fn);
@@ -11758,7 +11676,6 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
       sl_add_func(code, "net.set_nonblocking", net_set_nonblocking_win_fn);
       sl_add_func(code, "net.close", net_close_win_fn);
 #else
-      sl_add_func(code, "net.recv", net_recv_posix_fn);
       sl_add_func(code, "net.send", net_send_posix_fn);
       sl_add_func(code, "net.connect", net_connect_posix_fn);
       sl_add_func(code, "net.select", net_select_posix_fn);
