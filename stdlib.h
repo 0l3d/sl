@@ -6543,6 +6543,36 @@ struct SL_Variable enums_create_enum_fn(struct SL_Code *code,
   return return_var;
 }
 
+struct SL_Variable net_listen_generic_fn(struct SL_Code *code,
+                                       struct SL_L_Function func,
+                                       struct SL_Function rfunc) {
+  if (func.total_arguments < 2) {
+    struct SL_Variable return_var = {0};
+    return_var.type = ERROR;
+    return_var.vals = "Error usage at net.listen! Not enough arguments.";
+    return return_var;
+  }
+  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
+  struct SL_Variable second_arg = sl_get_argument(*code, func, 1);
+  struct SL_Variable return_var = {0};
+  if (first_arg.type != INTEGER || second_arg.type != INTEGER) {
+    struct SL_Variable return_var = {0};
+    return_var.type = ERROR;
+    return_var.vals =
+        "All items must be typed as socket_fd and integer! on net.listen.";
+    return return_var;
+  }
+#ifdef _WIN32
+  if (listen((SOCKET)first_arg.vali, second_arg.vali) == SOCKET_ERROR) {
+#else
+  if (listen(first_arg.vali, second_arg.vali) < 0) {
+#endif
+    return_var.type = ERROR;
+    return_var.vals = "Socket failed to listen.";
+  }
+  return return_var;
+}
+
 struct SL_Variable net_select_generic_fn(struct SL_Code *code,
                                      struct SL_L_Function func,
                                      struct SL_Function rfunc, bool (*condition)(int)) {
@@ -6736,33 +6766,6 @@ struct SL_Variable net_bind_win_fn(struct SL_Code *code,
       return_var.vals = "Socket failed to connect port.";
       return return_var;
     }
-  }
-  return return_var;
-}
-
-struct SL_Variable net_listen_win_fn(struct SL_Code *code,
-                                     struct SL_L_Function func,
-                                     struct SL_Function rfunc) {
-  if (func.total_arguments < 2) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "Error usage at net.listen! Not enough arguments.";
-    return return_var;
-  }
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-  struct SL_Variable second_arg = sl_get_argument(*code, func, 1);
-  struct SL_Variable return_var = {0};
-  if (first_arg.type != INTEGER || second_arg.type != INTEGER) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals =
-        "All items must be typed as socket_fd and integer! on net.listen.";
-    return return_var;
-  }
-
-  if (listen((SOCKET)first_arg.vali, second_arg.vali) == SOCKET_ERROR) {
-    return_var.type = ERROR;
-    return_var.vals = "Socket failed to listen.";
   }
   return return_var;
 }
@@ -7224,7 +7227,6 @@ struct SL_Variable net_connect_win_fn(struct SL_Code *code,
       free(raw_ip);
       return return_var;
     }
-
     free(raw_ip);
 
     int bd = connect((SOCKET)first_arg.vali, (struct sockaddr *)&server_addr,
@@ -7385,33 +7387,6 @@ struct SL_Variable net_bind_posix_fn(struct SL_Code *code,
       perror("net.bind failed!");
       return return_var;
     }
-  }
-  return return_var;
-}
-
-struct SL_Variable net_listen_posix_fn(struct SL_Code *code,
-                                       struct SL_L_Function func,
-                                       struct SL_Function rfunc) {
-  if (func.total_arguments < 2) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "Error usage at net.listen! Not enough arguments.";
-    return return_var;
-  }
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-  struct SL_Variable second_arg = sl_get_argument(*code, func, 1);
-  struct SL_Variable return_var = {0};
-  if (first_arg.type != INTEGER || second_arg.type != INTEGER) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals =
-        "All items must be typed as socket_fd and integer! on net.listen.";
-    return return_var;
-  }
-
-  if (listen(first_arg.vali, second_arg.vali) < 0) {
-    return_var.type = ERROR;
-    return_var.vals = "Socket failed to listen.";
   }
   return return_var;
 }
@@ -7859,6 +7834,7 @@ struct SL_Variable net_connect_posix_fn(struct SL_Code *code,
     server_addr.sin_family = AF_INET;
     server_addr.sin_port = htons(third_arg.vali);
     char *raw_ip = sl_string_getter(second_arg.vals);
+
     if (inet_pton(AF_INET, raw_ip, &server_addr.sin_addr) <= 0) {
       return_var.type = ERROR;
       return_var.vals = "Undefined ip address or format.";
@@ -11114,6 +11090,7 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
 
       /* STAAAY, STAAAY AWAAAY, STAY AWAAAAY */
 	  
+	  /* I'm not like them, but I can pretend */
 	  /* The day is done, but im havin fun.
 	   * I think im dumb.
 	   * Or maybe just happy.
@@ -11914,12 +11891,12 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
 #ifdef MSG_PARTIAL
       sl_add_fixed_int(code, "MSG_PARTIAL", MSG_PARTIAL);
 #endif
+      sl_add_func(code, "net.listen", net_listen_generic_fn);
 #ifdef _WIN32
       WSADATA wsaData;
       WSAStartup(MAKEWORD(2, 2), &wsaData);
       sl_add_func(code, "net.new_socket", net_new_socket_win_fn);
       sl_add_func(code, "net.bind", net_bind_win_fn);
-      sl_add_func(code, "net.listen", net_listen_win_fn);
       sl_add_func(code, "net.accept", net_accept_win_fn);
       sl_add_func(code, "net.recv", net_recv_win_fn);
       sl_add_func(code, "net.send", net_send_win_fn);
@@ -11937,7 +11914,6 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
 #else
       sl_add_func(code, "net.new_socket", net_new_socket_posix_fn);
       sl_add_func(code, "net.bind", net_bind_posix_fn);
-      sl_add_func(code, "net.listen", net_listen_posix_fn);
       sl_add_func(code, "net.accept", net_accept_posix_fn);
       sl_add_func(code, "net.recv", net_recv_posix_fn);
       sl_add_func(code, "net.send", net_send_posix_fn);
