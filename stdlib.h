@@ -11807,11 +11807,11 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
 #endif
       sl_add_func(code, "net.listen", net_listen_generic_fn);
       sl_add_func(code, "net.new_socket", net_new_socket_generic_fn);
+      sl_add_func(code, "net.bind", net_bind_generic_fn);
+      sl_add_func(code, "net.accept", net_accept_generic_fn);
 #ifdef _WIN32
       WSADATA wsaData;
       WSAStartup(MAKEWORD(2, 2), &wsaData);
-      sl_add_func(code, "net.bind", net_bind_win_fn);
-      sl_add_func(code, "net.accept", net_accept_win_fn);
       sl_add_func(code, "net.recv", net_recv_win_fn);
       sl_add_func(code, "net.send", net_send_win_fn);
       sl_add_func(code, "net.connect", net_connect_win_fn);
@@ -11826,8 +11826,6 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
       sl_add_func(code, "net.set_nonblocking", net_set_nonblocking_win_fn);
       sl_add_func(code, "net.close", net_close_win_fn);
 #else
-      sl_add_func(code, "net.bind", net_bind_posix_fn);
-      sl_add_func(code, "net.accept", net_accept_posix_fn);
       sl_add_func(code, "net.recv", net_recv_posix_fn);
       sl_add_func(code, "net.send", net_send_posix_fn);
       sl_add_func(code, "net.connect", net_connect_posix_fn);
