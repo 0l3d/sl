@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <stdbool.h>
 
 #if INTMAX_MAX == LLONG_MAX
 #define dcArgIntMax(vm, v) dcArgLongLong(vm, (long long)(v))
