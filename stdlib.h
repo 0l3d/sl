@@ -11113,6 +11113,12 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
       }
 
       /* STAAAY, STAAAY AWAAAY, STAY AWAAAAY */
+	  
+	  /* The day is done, but im havin fun.
+	   * I think im dumb.
+	   * Or maybe just happy.
+	   * Think im just happy.
+	   */
 
       OldColorAttrs = csbiInfo.wAttributes;
       sl_add_func(code, "console.clear", console_clear_win_fn);
