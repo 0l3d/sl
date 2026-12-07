@@ -6542,6 +6542,43 @@ struct SL_Variable enums_create_enum_fn(struct SL_Code *code,
   }
   return return_var;
 }
+struct SL_Variable net_new_socket_generic_fn(struct SL_Code *code,
+                                         struct SL_L_Function func,
+                                         struct SL_Function rfunc) {
+  if (func.total_arguments < 3) {
+    struct SL_Variable return_var = {0};
+    return_var.type = ERROR;
+    return_var.vals = "Error usage at net.new_socket! Not enough arguments.";
+    return return_var;
+  }
+  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
+  struct SL_Variable second_arg = sl_get_argument(*code, func, 1);
+  struct SL_Variable third_arg = sl_get_argument(*code, func, 2);
+  struct SL_Variable return_var = {0};
+  if (first_arg.type != INTEGER || second_arg.type != INTEGER ||
+      third_arg.type != INTEGER) {
+    struct SL_Variable return_var = {0};
+    return_var.type = ERROR;
+    return_var.vals = "All items must be typed as integer! on net.new_socket.";
+    return return_var;
+  }
+#ifdef _WIN32
+  SOCKET sock = socket(first_arg.vali, second_arg.vali, third_arg.vali);
+  if (sock == INVALID_SOCKET) {
+#else
+  int sock = socket(first_arg.vali, second_arg.vali, third_arg.vali);
+  if (sock < 0) {
+#endif
+    return_var.type = ERROR;
+    return_var.vals = "Socket creation failed.";
+    perror("net.socket failed!");
+    return return_var;
+  }
+  return_var.type = INTEGER;
+  return_var.vali = (int)sock;
+  return return_var;
+}
+
 
 struct SL_Variable net_listen_generic_fn(struct SL_Code *code,
                                        struct SL_L_Function func,
@@ -6659,38 +6696,6 @@ struct SL_Variable net_select_generic_fn(struct SL_Code *code,
 /* NET */
 #ifdef ENABLE_NET
 #ifdef _WIN32
-struct SL_Variable net_new_socket_win_fn(struct SL_Code *code,
-                                         struct SL_L_Function func,
-                                         struct SL_Function rfunc) {
-  if (func.total_arguments < 3) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "Error usage at net.new_socket! Not enough arguments.";
-    return return_var;
-  }
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-  struct SL_Variable second_arg = sl_get_argument(*code, func, 1);
-  struct SL_Variable third_arg = sl_get_argument(*code, func, 2);
-  struct SL_Variable return_var = {0};
-  if (first_arg.type != INTEGER || second_arg.type != INTEGER ||
-      third_arg.type != INTEGER) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "All items must be typed as integer! on net.new_socket.";
-    return return_var;
-  }
-
-  SOCKET sock = socket(first_arg.vali, second_arg.vali, third_arg.vali);
-  if (sock == INVALID_SOCKET) {
-    return_var.type = ERROR;
-    return_var.vals = "Socket creation failed.";
-    return return_var;
-  }
-  return_var.type = INTEGER;
-  return_var.vali = (int)sock;
-  return return_var;
-}
-
 struct SL_Variable net_bind_win_fn(struct SL_Code *code,
                                    struct SL_L_Function func,
                                    struct SL_Function rfunc) {
@@ -7282,39 +7287,6 @@ struct SL_Variable net_close_win_fn(struct SL_Code *code,
 }
 
 #else
-struct SL_Variable net_new_socket_posix_fn(struct SL_Code *code,
-                                           struct SL_L_Function func,
-                                           struct SL_Function rfunc) {
-  if (func.total_arguments < 3) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "Error usage at net.new_socket! Not enough arguments.";
-    return return_var;
-  }
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-  struct SL_Variable second_arg = sl_get_argument(*code, func, 1);
-  struct SL_Variable third_arg = sl_get_argument(*code, func, 2);
-  struct SL_Variable return_var = {0};
-  if (first_arg.type != INTEGER || second_arg.type != INTEGER ||
-      third_arg.type != INTEGER) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "All items must be typed as integer! on net.new_socket.";
-    return return_var;
-  }
-
-  int sock = socket(first_arg.vali, second_arg.vali, third_arg.vali);
-  if (sock < 0) {
-    return_var.type = ERROR;
-    return_var.vals = "Socket creation failed.";
-    perror("net.socket failed!");
-    return return_var;
-  }
-  return_var.type = INTEGER;
-  return_var.vali = sock;
-  return return_var;
-}
-
 struct SL_Variable net_bind_posix_fn(struct SL_Code *code,
                                      struct SL_L_Function func,
                                      struct SL_Function rfunc) {
@@ -11892,10 +11864,10 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
       sl_add_fixed_int(code, "MSG_PARTIAL", MSG_PARTIAL);
 #endif
       sl_add_func(code, "net.listen", net_listen_generic_fn);
+      sl_add_func(code, "net.new_socket", net_new_socket_generic_fn);
 #ifdef _WIN32
       WSADATA wsaData;
       WSAStartup(MAKEWORD(2, 2), &wsaData);
-      sl_add_func(code, "net.new_socket", net_new_socket_win_fn);
       sl_add_func(code, "net.bind", net_bind_win_fn);
       sl_add_func(code, "net.accept", net_accept_win_fn);
       sl_add_func(code, "net.recv", net_recv_win_fn);
@@ -11912,7 +11884,6 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
       sl_add_func(code, "net.set_nonblocking", net_set_nonblocking_win_fn);
       sl_add_func(code, "net.close", net_close_win_fn);
 #else
-      sl_add_func(code, "net.new_socket", net_new_socket_posix_fn);
       sl_add_func(code, "net.bind", net_bind_posix_fn);
       sl_add_func(code, "net.accept", net_accept_posix_fn);
       sl_add_func(code, "net.recv", net_recv_posix_fn);
