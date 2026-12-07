@@ -6693,88 +6693,10 @@ struct SL_Variable net_select_generic_fn(struct SL_Code *code,
   return return_var;
 }
 
+
 /* NET */
 #ifdef ENABLE_NET
 #ifdef _WIN32
-struct SL_Variable net_bind_win_fn(struct SL_Code *code,
-                                   struct SL_L_Function func,
-                                   struct SL_Function rfunc) {
-  if (func.total_arguments < 3) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "Error usage at net.bind! Not enough arguments.";
-    return return_var;
-  }
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-  struct SL_Variable second_arg = sl_get_argument(*code, func, 1);
-  struct SL_Variable third_arg = sl_get_argument(*code, func, 2);
-  int complex_mode = 0;
-  if (func.total_arguments > 3) {
-    complex_mode = 1;
-  }
-  struct SL_Variable return_var = {0};
-  return_var.type = INTEGER;
-  return_var.vali = 1;
-
-  if (complex_mode == 0) {
-    if (first_arg.type != INTEGER || second_arg.type != STRING ||
-        third_arg.type != INTEGER) {
-      struct SL_Variable return_var = {0};
-      return_var.type = ERROR;
-      return_var.vals = "All items must be typed as socket_fd,string,integer "
-                        "on basic usage net.bind";
-      return return_var;
-    }
-
-    struct sockaddr_in server_addr;
-    server_addr.sin_family = AF_INET;
-    server_addr.sin_port = htons((u_short)third_arg.vali);
-    char *raw_ip = sl_string_getter(second_arg.vals);
-
-    if (inet_pton(AF_INET, raw_ip, &server_addr.sin_addr) <= 0) {
-      return_var.type = ERROR;
-      return_var.vals = "Undefined ip address or format.";
-      free(raw_ip);
-      return return_var;
-    }
-
-    free(raw_ip);
-
-    int bd = bind((SOCKET)first_arg.vali, (struct sockaddr *)&server_addr,
-                  sizeof(server_addr));
-
-    if (bd == SOCKET_ERROR) {
-      return_var.type = ERROR;
-      return_var.vals = "Socket failed to connect port.";
-      return return_var;
-    }
-
-  } else {
-    struct SL_Variable fourth_arg = sl_get_argument(*code, func, 3);
-    if (first_arg.type != INTEGER || second_arg.type != INTEGER ||
-        third_arg.type != INTEGER || fourth_arg.type != INTEGER) {
-      struct SL_Variable return_var = {0};
-      return_var.type = ERROR;
-      return_var.vals = "All items must be typed as "
-                        "socket_fd,integer,integer,integer on complex net.bind";
-      return return_var;
-    }
-    struct sockaddr_in server_addr;
-    server_addr.sin_family = (short)second_arg.vali;
-    server_addr.sin_port = htons((u_short)fourth_arg.vali);
-    server_addr.sin_addr.s_addr = third_arg.vali;
-
-    int bd = bind((SOCKET)first_arg.vali, (struct sockaddr *)&server_addr,
-                  sizeof(server_addr));
-    if (bd == SOCKET_ERROR) {
-      return_var.type = ERROR;
-      return_var.vals = "Socket failed to connect port.";
-      return return_var;
-    }
-  }
-  return return_var;
-}
-
 struct SL_Variable net_accept_win_fn(struct SL_Code *code,
                                      struct SL_L_Function func,
                                      struct SL_Function rfunc) {
@@ -7287,82 +7209,6 @@ struct SL_Variable net_close_win_fn(struct SL_Code *code,
 }
 
 #else
-struct SL_Variable net_bind_posix_fn(struct SL_Code *code,
-                                     struct SL_L_Function func,
-                                     struct SL_Function rfunc) {
-  if (func.total_arguments < 3) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "Error usage at net.bind! Not enough arguments.";
-    return return_var;
-  }
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-  struct SL_Variable second_arg = sl_get_argument(*code, func, 1);
-  struct SL_Variable third_arg = sl_get_argument(*code, func, 2);
-  int complex_mode = 0;
-  if (func.total_arguments > 3) {
-    complex_mode = 1;
-  }
-  struct SL_Variable return_var = {0};
-
-  if (complex_mode == 0) {
-    if (first_arg.type != INTEGER || second_arg.type != STRING ||
-        third_arg.type != INTEGER) {
-      struct SL_Variable return_var = {0};
-      return_var.type = ERROR;
-      return_var.vals = "All items must be typed as socket_fd,string,integer "
-                        "on basic usage net.bind";
-      return return_var;
-    }
-
-    struct sockaddr_in server_addr;
-    server_addr.sin_family = AF_INET;
-    server_addr.sin_port = htons(third_arg.vali);
-    char *raw_ip = sl_string_getter(second_arg.vals);
-    if (inet_pton(AF_INET, raw_ip, &server_addr.sin_addr) <= 0) {
-      return_var.type = ERROR;
-      return_var.vals = "Undefined ip address or format.";
-      return return_var;
-    }
-
-    free(raw_ip);
-
-    int bd = bind(first_arg.vali, (struct sockaddr *)&server_addr,
-                  sizeof(server_addr));
-
-    if (bd < 0) {
-      return_var.type = ERROR;
-      return_var.vals = "Socket failed to connect port.";
-      perror("net.bind failed!");
-      return return_var;
-    }
-
-  } else {
-    struct SL_Variable fourth_arg = sl_get_argument(*code, func, 3);
-    if (first_arg.type != INTEGER || second_arg.type != INTEGER ||
-        third_arg.type != INTEGER || fourth_arg.type != INTEGER) {
-      struct SL_Variable return_var = {0};
-      return_var.type = ERROR;
-      return_var.vals = "All items must be typed as "
-                        "socket_fd,integer,integer,integer on complex net.bind";
-      return return_var;
-    }
-    struct sockaddr_in server_addr;
-    server_addr.sin_family = second_arg.vali;
-    server_addr.sin_port = htons(fourth_arg.vali);
-    server_addr.sin_addr.s_addr = third_arg.vali;
-    int bd = bind(first_arg.vali, (struct sockaddr *)&server_addr,
-                  sizeof(server_addr));
-    if (bd < 0) {
-      return_var.type = ERROR;
-      return_var.vals = "Socket failed to connect port.";
-      perror("net.bind failed!");
-      return return_var;
-    }
-  }
-  return return_var;
-}
-
 struct SL_Variable net_accept_posix_fn(struct SL_Code *code,
                                        struct SL_L_Function func,
                                        struct SL_Function rfunc) {
@@ -7806,7 +7652,6 @@ struct SL_Variable net_connect_posix_fn(struct SL_Code *code,
     server_addr.sin_family = AF_INET;
     server_addr.sin_port = htons(third_arg.vali);
     char *raw_ip = sl_string_getter(second_arg.vals);
-
     if (inet_pton(AF_INET, raw_ip, &server_addr.sin_addr) <= 0) {
       return_var.type = ERROR;
       return_var.vals = "Undefined ip address or format.";
