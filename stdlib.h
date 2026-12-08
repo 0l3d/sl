@@ -6542,6 +6542,369 @@ struct SL_Variable enums_create_enum_fn(struct SL_Code *code,
   }
   return return_var;
 }
+struct SL_Variable net_recv_generic_fn(struct SL_Code *code,
+                                   struct SL_L_Function func,
+                                   struct SL_Function rfunc) {
+  if (func.total_arguments < 1) {
+    struct SL_Variable return_var = {0};
+    return_var.type = ERROR;
+    return_var.vals = "Error usage at net.recv! Not enough arguments.";
+    return return_var;
+  }
+
+  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
+
+  struct SL_Variable second_arg = {0};
+  struct SL_Variable return_var = {0};
+  int buffer_size = 1024;
+  int gotflag = 0;
+  struct SL_Variable third_arg = {0};
+
+  if (first_arg.type != INTEGER) {
+    struct SL_Variable return_var = {0};
+    return_var.type = ERROR;
+    return_var.vals = "First argument must be typed as socket_fd! on net.recv.";
+    return return_var;
+  }
+
+  if (func.total_arguments > 1) {
+    second_arg = sl_get_argument(*code, func, 1);
+    if (second_arg.type != INTEGER) {
+      struct SL_Variable return_var = {0};
+      return_var.type = ERROR;
+#ifdef _WIN32
+      return_var.vals = "Buffer size argument must be integer on net.recv!";
+#else
+      return_var.vals = "Second argument must be typed as integer! on net.recv.";
+#endif
+      return return_var;
+    }
+
+    buffer_size = second_arg.vali;
+
+    if (func.total_arguments > 2) {
+      gotflag = 1;
+      third_arg = sl_get_argument(*code, func, 2);
+
+      if (third_arg.type != INTEGER) {
+        struct SL_Variable return_var = {0};
+        return_var.type = ERROR;
+#ifdef _WIN32
+        return_var.vals = "Flag argument must be integer on net.recv!";
+#else
+        return_var.vals = "Flag argument must be typed as int! on net.recv.";
+#endif
+        return return_var;
+      }
+    }
+  }
+  if (buffer_size <= 0) {
+    return_var.type = ERROR;
+    return_var.vals = "Buffer size must be positive on net.recv.";
+    return return_var;
+  }
+  char *buffer = smalloc(&return_var, (size_t)buffer_size + 1);
+  if (return_var.type == ERROR) {
+    fprintf(stderr, "error in net_recv_generic_fn(): %s\nfailed to allocate memory for buffer of size %zu\n", 
+            return_var.vals, buffer_size);
+    /* we must free all memory allocated here before returning */
+    return return_var;
+  }
+
+  int read_size = 0;
+
+  if (gotflag == 1) {
+#ifdef _WIN32
+    read_size = recv((SOCKET)first_arg.vali, buffer, buffer_size, third_arg.vali);
+#else
+    read_size = recv(first_arg.vali, buffer, buffer_size, third_arg.vali);
+#endif
+  } else {
+#ifdef _WIN32
+    read_size = recv((SOCKET)first_arg.vali, buffer, buffer_size, 0);
+#else
+    read_size = recv(first_arg.vali, buffer, buffer_size, 0);
+#endif
+  }
+#ifdef _WIN32
+  if (read_size == SOCKET_ERROR || read_size < 0) {
+#else
+  if (read_size <= 0) {
+#endif
+    return_var.type = ERROR;
+    return_var.vals = "Nothing received from client.";
+    free(buffer);
+    return return_var;
+  }
+
+  return_var.type = STRING;
+  buffer[read_size] = '\0';
+  return_var.vals = strdup(buffer);
+  free(buffer);
+  return return_var;
+}
+struct SL_Variable net_accept_generic_fn(struct SL_Code *code,
+                                     struct SL_L_Function func,
+                                     struct SL_Function rfunc) {
+  if (func.total_arguments < 1) {
+    struct SL_Variable return_var = {0};
+    return_var.type = ERROR;
+    return_var.vals = "Error usage at net.accept! Not enough arguments.";
+    return return_var;
+  }
+  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
+  struct SL_Variable return_var = {0};
+  struct sockaddr_in client_addr;
+
+#ifdef _WIN32
+  if (first_arg.type != INTEGER) {
+    struct SL_Variable return_var = {0};
+    return_var.type = ERROR;
+    return_var.vals =
+        "First argument must be typed as socket_fd! on net.accept.";
+    return return_var;
+  }
+  int client_len = sizeof(client_addr);
+  SOCKET client_socket = accept((SOCKET)first_arg.vali,
+                                (struct sockaddr *)&client_addr, &client_len);
+  if (client_socket == INVALID_SOCKET) {
+#else
+  socklen_t client_len = sizeof(client_addr);
+  int client_socket =
+      accept(first_arg.vali, (struct sockaddr *)&client_addr, &client_len);
+  if (client_socket < 0) {
+#endif
+    return_var.type = ERROR;
+    return_var.vals = "Socket failed to accept client.";
+    return return_var;
+  }
+
+  return_var.type = INTEGER;
+  /* cast is useless for posix but still valid */
+  return_var.vali = (int)client_socket;
+  return return_var;
+}
+
+struct SL_Variable console_bgcolor_generic_fn(struct SL_Code *code,
+                                          struct SL_L_Function func,
+                                          struct SL_Function rfunc) {
+  struct SL_Variable return_var = {0};
+  if (func.total_arguments < 1) {
+    return_var.type = ERROR;
+    return_var.vals =
+        "Error usage at console.background_color! Not enough arguments.";
+    return return_var;
+  }
+
+  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
+
+#ifdef _WIN32
+  if (first_arg.type != INTEGER) {
+    return_var.vals = "All items must be typed as COLOR(integer fixed) on "
+                      "console.background_color";
+  }
+#endif
+
+  const char *color_seq = "\x1b[49m";
+  switch (first_arg.vali) {
+  case SL_COLOR_BLACK:
+    color_seq = "\x1b[40m";
+    break;
+  case SL_COLOR_RED:
+    color_seq = "\x1b[41m";
+    break;
+  case SL_COLOR_GREEN:
+    color_seq = "\x1b[42m";
+    break;
+  case SL_COLOR_YELLOW:
+    color_seq = "\x1b[43m";
+    break;
+  case SL_COLOR_BLUE:
+    color_seq = "\x1b[44m";
+    break;
+  case SL_COLOR_MAGENTA:
+    color_seq = "\x1b[45m";
+    break;
+  case SL_COLOR_CYAN:
+    color_seq = "\x1b[46m";
+    break;
+  case SL_COLOR_WHITE:
+    color_seq = "\x1b[47m";
+    break;
+
+  case SL_COLOR_BRIGHT_BLACK:
+    color_seq = "\x1b[100m";
+    break;
+  case SL_COLOR_BRIGHT_RED:
+    color_seq = "\x1b[101m";
+    break;
+  case SL_COLOR_BRIGHT_GREEN:
+    color_seq = "\x1b[102m";
+    break;
+  case SL_COLOR_BRIGHT_YELLOW:
+    color_seq = "\x1b[103m";
+    break;
+  case SL_COLOR_BRIGHT_BLUE:
+    color_seq = "\x1b[104m";
+    break;
+  case SL_COLOR_BRIGHT_MAGENTA:
+    color_seq = "\x1b[105m";
+    break;
+  case SL_COLOR_BRIGHT_CYAN:
+    color_seq = "\x1b[106m";
+    break;
+  case SL_COLOR_BRIGHT_WHITE:
+    color_seq = "\x1b[107m";
+    break;
+  case SL_COLOR_DEFAULT:
+  default:
+    color_seq = "\x1b[49m";
+    break;
+  }
+
+  if (!sl_console_write_cstr(color_seq)) {
+    return_var.type = ERROR;
+    return_var.vals = "Failed to set background color.";
+    return return_var;
+  }
+  return_var.type = BOOLEAN;
+  return_var.valb = 1;
+  return return_var;
+}
+
+struct SL_Variable net_bind_generic_fn(struct SL_Code *code,
+                                   struct SL_L_Function func,
+                                   struct SL_Function rfunc) {
+  if (func.total_arguments < 3) {
+    struct SL_Variable return_var = {0};
+    return_var.type = ERROR;
+    return_var.vals = "Error usage at net.bind! Not enough arguments.";
+    return return_var;
+  }
+  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
+  struct SL_Variable second_arg = sl_get_argument(*code, func, 1);
+  struct SL_Variable third_arg = sl_get_argument(*code, func, 2);
+  int complex_mode = 0;
+  if (func.total_arguments > 3) {
+    complex_mode = 1;
+  }
+  struct SL_Variable return_var = {0};
+#ifdef _WIN32
+  return_var.type = INTEGER;
+  return_var.vali = 1;
+#endif
+
+  if (complex_mode == 0) {
+    if (first_arg.type != INTEGER || second_arg.type != STRING ||
+        third_arg.type != INTEGER) {
+      struct SL_Variable return_var = {0};
+      return_var.type = ERROR;
+      return_var.vals = "All items must be typed as socket_fd,string,integer "
+                        "on basic usage net.bind";
+      return return_var;
+    }
+
+    struct sockaddr_in server_addr;
+    server_addr.sin_family = AF_INET;
+#ifdef _WIN32
+    server_addr.sin_port = htons((u_short)third_arg.vali);
+#else
+    server_addr.sin_port = htons(third_arg.vali);
+#endif
+    char *raw_ip = sl_string_getter(second_arg.vals);
+    if (inet_pton(AF_INET, raw_ip, &server_addr.sin_addr) <= 0) {
+      return_var.type = ERROR;
+      return_var.vals = "Undefined ip address or format.";
+      free(raw_ip);
+      return return_var;
+    }
+
+    free(raw_ip);
+
+#ifdef _WIN32
+    int bd = bind((SOCKET)first_arg.vali, (struct sockaddr *)&server_addr,
+                  sizeof(server_addr));
+    if (bd == SOCKET_ERROR) {
+#else
+    int bd = bind(first_arg.vali, (struct sockaddr *)&server_addr,
+                  sizeof(server_addr));
+    if (bd < 0) {
+#endif
+      return_var.type = ERROR;
+      return_var.vals = "Socket failed to connect port.";
+      return return_var;
+    }
+  } else {
+    struct SL_Variable fourth_arg = sl_get_argument(*code, func, 3);
+    if (first_arg.type != INTEGER || second_arg.type != INTEGER ||
+        third_arg.type != INTEGER || fourth_arg.type != INTEGER) {
+      struct SL_Variable return_var = {0};
+      return_var.type = ERROR;
+      return_var.vals = "All items must be typed as "
+                        "socket_fd,integer,integer,integer on complex net.bind";
+      return return_var;
+    }
+    struct sockaddr_in server_addr;
+    server_addr.sin_family = (short)second_arg.vali;
+    server_addr.sin_port = htons((u_short)fourth_arg.vali);
+    server_addr.sin_addr.s_addr = third_arg.vali;
+
+#ifdef _WIN32
+    int bd = bind((SOCKET)first_arg.vali, (struct sockaddr *)&server_addr,
+                  sizeof(server_addr));
+    if (bd == SOCKET_ERROR) {
+#else
+    int bd = bind(first_arg.vali, (struct sockaddr *)&server_addr,
+                  sizeof(server_addr));
+    if (bd < 0) {
+      perror("net.bind failed!");
+#endif
+      return_var.type = ERROR;
+      return_var.vals = "Socket failed to connect port.";
+      return return_var;
+    }
+  }
+  return return_var;
+}
+
+
+struct SL_Variable net_new_socket_generic_fn(struct SL_Code *code,
+                                         struct SL_L_Function func,
+                                         struct SL_Function rfunc) {
+  if (func.total_arguments < 3) {
+    struct SL_Variable return_var = {0};
+    return_var.type = ERROR;
+    return_var.vals = "Error usage at net.new_socket! Not enough arguments.";
+    return return_var;
+  }
+  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
+  struct SL_Variable second_arg = sl_get_argument(*code, func, 1);
+  struct SL_Variable third_arg = sl_get_argument(*code, func, 2);
+  struct SL_Variable return_var = {0};
+  if (first_arg.type != INTEGER || second_arg.type != INTEGER ||
+      third_arg.type != INTEGER) {
+    struct SL_Variable return_var = {0};
+    return_var.type = ERROR;
+    return_var.vals = "All items must be typed as integer! on net.new_socket.";
+    return return_var;
+  }
+#ifdef _WIN32
+  SOCKET sock = socket(first_arg.vali, second_arg.vali, third_arg.vali);
+  if (sock == INVALID_SOCKET) {
+#else
+  int sock = socket(first_arg.vali, second_arg.vali, third_arg.vali);
+  if (sock < 0) {
+#endif
+    return_var.type = ERROR;
+    return_var.vals = "Socket creation failed.";
+    perror("net.socket failed!");
+    return return_var;
+  }
+  return_var.type = INTEGER;
+  return_var.vali = (int)sock;
+  return return_var;
+}
+
 
 struct SL_Variable net_listen_generic_fn(struct SL_Code *code,
                                        struct SL_L_Function func,
@@ -6656,232 +7019,10 @@ struct SL_Variable net_select_generic_fn(struct SL_Code *code,
   return return_var;
 }
 
+
 /* NET */
 #ifdef ENABLE_NET
 #ifdef _WIN32
-struct SL_Variable net_new_socket_win_fn(struct SL_Code *code,
-                                         struct SL_L_Function func,
-                                         struct SL_Function rfunc) {
-  if (func.total_arguments < 3) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "Error usage at net.new_socket! Not enough arguments.";
-    return return_var;
-  }
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-  struct SL_Variable second_arg = sl_get_argument(*code, func, 1);
-  struct SL_Variable third_arg = sl_get_argument(*code, func, 2);
-  struct SL_Variable return_var = {0};
-  if (first_arg.type != INTEGER || second_arg.type != INTEGER ||
-      third_arg.type != INTEGER) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "All items must be typed as integer! on net.new_socket.";
-    return return_var;
-  }
-
-  SOCKET sock = socket(first_arg.vali, second_arg.vali, third_arg.vali);
-  if (sock == INVALID_SOCKET) {
-    return_var.type = ERROR;
-    return_var.vals = "Socket creation failed.";
-    return return_var;
-  }
-  return_var.type = INTEGER;
-  return_var.vali = (int)sock;
-  return return_var;
-}
-
-struct SL_Variable net_bind_win_fn(struct SL_Code *code,
-                                   struct SL_L_Function func,
-                                   struct SL_Function rfunc) {
-  if (func.total_arguments < 3) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "Error usage at net.bind! Not enough arguments.";
-    return return_var;
-  }
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-  struct SL_Variable second_arg = sl_get_argument(*code, func, 1);
-  struct SL_Variable third_arg = sl_get_argument(*code, func, 2);
-  int complex_mode = 0;
-  if (func.total_arguments > 3) {
-    complex_mode = 1;
-  }
-  struct SL_Variable return_var = {0};
-  return_var.type = INTEGER;
-  return_var.vali = 1;
-
-  if (complex_mode == 0) {
-    if (first_arg.type != INTEGER || second_arg.type != STRING ||
-        third_arg.type != INTEGER) {
-      struct SL_Variable return_var = {0};
-      return_var.type = ERROR;
-      return_var.vals = "All items must be typed as socket_fd,string,integer "
-                        "on basic usage net.bind";
-      return return_var;
-    }
-
-    struct sockaddr_in server_addr;
-    server_addr.sin_family = AF_INET;
-    server_addr.sin_port = htons((u_short)third_arg.vali);
-    char *raw_ip = sl_string_getter(second_arg.vals);
-
-    if (inet_pton(AF_INET, raw_ip, &server_addr.sin_addr) <= 0) {
-      return_var.type = ERROR;
-      return_var.vals = "Undefined ip address or format.";
-      free(raw_ip);
-      return return_var;
-    }
-
-    free(raw_ip);
-
-    int bd = bind((SOCKET)first_arg.vali, (struct sockaddr *)&server_addr,
-                  sizeof(server_addr));
-
-    if (bd == SOCKET_ERROR) {
-      return_var.type = ERROR;
-      return_var.vals = "Socket failed to connect port.";
-      return return_var;
-    }
-
-  } else {
-    struct SL_Variable fourth_arg = sl_get_argument(*code, func, 3);
-    if (first_arg.type != INTEGER || second_arg.type != INTEGER ||
-        third_arg.type != INTEGER || fourth_arg.type != INTEGER) {
-      struct SL_Variable return_var = {0};
-      return_var.type = ERROR;
-      return_var.vals = "All items must be typed as "
-                        "socket_fd,integer,integer,integer on complex net.bind";
-      return return_var;
-    }
-    struct sockaddr_in server_addr;
-    server_addr.sin_family = (short)second_arg.vali;
-    server_addr.sin_port = htons((u_short)fourth_arg.vali);
-    server_addr.sin_addr.s_addr = third_arg.vali;
-
-    int bd = bind((SOCKET)first_arg.vali, (struct sockaddr *)&server_addr,
-                  sizeof(server_addr));
-    if (bd == SOCKET_ERROR) {
-      return_var.type = ERROR;
-      return_var.vals = "Socket failed to connect port.";
-      return return_var;
-    }
-  }
-  return return_var;
-}
-
-struct SL_Variable net_accept_win_fn(struct SL_Code *code,
-                                     struct SL_L_Function func,
-                                     struct SL_Function rfunc) {
-  if (func.total_arguments < 1) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "Error usage at net.accept! Not enough arguments.";
-    return return_var;
-  }
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-  struct SL_Variable return_var = {0};
-  struct sockaddr_in client_addr;
-  if (first_arg.type != INTEGER) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals =
-        "First argument must be typed as socket_fd! on net.accept.";
-    return return_var;
-  }
-
-  int client_len = sizeof(client_addr);
-  SOCKET client_socket = accept((SOCKET)first_arg.vali,
-                                (struct sockaddr *)&client_addr, &client_len);
-
-  if (client_socket == INVALID_SOCKET) {
-    return_var.type = ERROR;
-    return_var.vals = "Socket failed to accept client.";
-    return return_var;
-  }
-
-  return_var.type = INTEGER;
-  return_var.vali = (int)client_socket;
-  return return_var;
-}
-
-struct SL_Variable net_recv_win_fn(struct SL_Code *code,
-                                   struct SL_L_Function func,
-                                   struct SL_Function rfunc) {
-  if (func.total_arguments < 1) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "Error usage at net.recv! Not enough arguments.";
-    return return_var;
-  }
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-  struct SL_Variable second_arg = {0};
-  struct SL_Variable return_var = {0};
-  int buffer_size = 1024;
-  int gotflag = 0;
-  struct SL_Variable third_arg = {0};
-  if (first_arg.type != INTEGER) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "First argument must be socket_fd on net.recv!";
-    return return_var;
-  }
-
-  if (func.total_arguments > 1) {
-    second_arg = sl_get_argument(*code, func, 1);
-    if (second_arg.type != INTEGER) {
-      struct SL_Variable return_var = {0};
-      return_var.type = ERROR;
-      return_var.vals = "Buffer size argument must be integer on net.recv!";
-      return return_var;
-    }
-    buffer_size = second_arg.vali;
-    if (func.total_arguments > 2) {
-      gotflag = 1;
-      third_arg = sl_get_argument(*code, func, 2);
-      if (third_arg.type != INTEGER) {
-        struct SL_Variable return_var = {0};
-        return_var.type = ERROR;
-        return_var.vals = "Flag argument must be integer on net.recv!";
-        return return_var;
-      }
-    }
-  }
-
-  if (buffer_size <= 0) {
-    return_var.type = ERROR;
-    return_var.vals = "Buffer size must be positive on net.recv.";
-    return return_var;
-  }
-  char *buffer = smalloc(&return_var, (size_t)buffer_size + 1);
-  if (return_var.type == ERROR) {
-    fprintf(stderr, "error in net_recv_win_fn(): %s\nfailed to allocate memory for buffer of size %zu\n", 
-            return_var.vals, buffer_size);
-    /* we must free all memory allocated here before returning */
-    return return_var;
-  }
-  int read_size = 0;
-
-  if (gotflag == 1)
-    read_size =
-        recv((SOCKET)first_arg.vali, buffer, buffer_size, third_arg.vali);
-  else
-    read_size = recv((SOCKET)first_arg.vali, buffer, buffer_size, 0);
-
-  if (read_size == SOCKET_ERROR || read_size < 0) {
-    return_var.type = ERROR;
-    return_var.vals = "Nothing received from client.";
-    free(buffer);
-    return return_var;
-  }
-
-  return_var.type = STRING;
-  buffer[read_size] = '\0';
-  return_var.vals = strdup(buffer);
-  free(buffer);
-  return return_var;
-}
-
 struct SL_Variable net_send_win_fn(struct SL_Code *code,
                                    struct SL_L_Function func,
                                    struct SL_Function rfunc) {
@@ -7282,213 +7423,6 @@ struct SL_Variable net_close_win_fn(struct SL_Code *code,
 }
 
 #else
-struct SL_Variable net_new_socket_posix_fn(struct SL_Code *code,
-                                           struct SL_L_Function func,
-                                           struct SL_Function rfunc) {
-  if (func.total_arguments < 3) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "Error usage at net.new_socket! Not enough arguments.";
-    return return_var;
-  }
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-  struct SL_Variable second_arg = sl_get_argument(*code, func, 1);
-  struct SL_Variable third_arg = sl_get_argument(*code, func, 2);
-  struct SL_Variable return_var = {0};
-  if (first_arg.type != INTEGER || second_arg.type != INTEGER ||
-      third_arg.type != INTEGER) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "All items must be typed as integer! on net.new_socket.";
-    return return_var;
-  }
-
-  int sock = socket(first_arg.vali, second_arg.vali, third_arg.vali);
-  if (sock < 0) {
-    return_var.type = ERROR;
-    return_var.vals = "Socket creation failed.";
-    perror("net.socket failed!");
-    return return_var;
-  }
-  return_var.type = INTEGER;
-  return_var.vali = sock;
-  return return_var;
-}
-
-struct SL_Variable net_bind_posix_fn(struct SL_Code *code,
-                                     struct SL_L_Function func,
-                                     struct SL_Function rfunc) {
-  if (func.total_arguments < 3) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "Error usage at net.bind! Not enough arguments.";
-    return return_var;
-  }
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-  struct SL_Variable second_arg = sl_get_argument(*code, func, 1);
-  struct SL_Variable third_arg = sl_get_argument(*code, func, 2);
-  int complex_mode = 0;
-  if (func.total_arguments > 3) {
-    complex_mode = 1;
-  }
-  struct SL_Variable return_var = {0};
-
-  if (complex_mode == 0) {
-    if (first_arg.type != INTEGER || second_arg.type != STRING ||
-        third_arg.type != INTEGER) {
-      struct SL_Variable return_var = {0};
-      return_var.type = ERROR;
-      return_var.vals = "All items must be typed as socket_fd,string,integer "
-                        "on basic usage net.bind";
-      return return_var;
-    }
-
-    struct sockaddr_in server_addr;
-    server_addr.sin_family = AF_INET;
-    server_addr.sin_port = htons(third_arg.vali);
-    char *raw_ip = sl_string_getter(second_arg.vals);
-    if (inet_pton(AF_INET, raw_ip, &server_addr.sin_addr) <= 0) {
-      return_var.type = ERROR;
-      return_var.vals = "Undefined ip address or format.";
-      return return_var;
-    }
-
-    free(raw_ip);
-
-    int bd = bind(first_arg.vali, (struct sockaddr *)&server_addr,
-                  sizeof(server_addr));
-
-    if (bd < 0) {
-      return_var.type = ERROR;
-      return_var.vals = "Socket failed to connect port.";
-      perror("net.bind failed!");
-      return return_var;
-    }
-
-  } else {
-    struct SL_Variable fourth_arg = sl_get_argument(*code, func, 3);
-    if (first_arg.type != INTEGER || second_arg.type != INTEGER ||
-        third_arg.type != INTEGER || fourth_arg.type != INTEGER) {
-      struct SL_Variable return_var = {0};
-      return_var.type = ERROR;
-      return_var.vals = "All items must be typed as "
-                        "socket_fd,integer,integer,integer on complex net.bind";
-      return return_var;
-    }
-    struct sockaddr_in server_addr;
-    server_addr.sin_family = second_arg.vali;
-    server_addr.sin_port = htons(fourth_arg.vali);
-    server_addr.sin_addr.s_addr = third_arg.vali;
-    int bd = bind(first_arg.vali, (struct sockaddr *)&server_addr,
-                  sizeof(server_addr));
-    if (bd < 0) {
-      return_var.type = ERROR;
-      return_var.vals = "Socket failed to connect port.";
-      perror("net.bind failed!");
-      return return_var;
-    }
-  }
-  return return_var;
-}
-
-struct SL_Variable net_accept_posix_fn(struct SL_Code *code,
-                                       struct SL_L_Function func,
-                                       struct SL_Function rfunc) {
-  if (func.total_arguments < 1) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "Error usage at net.accept! Not enough arguments.";
-    return return_var;
-  }
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-  struct SL_Variable return_var = {0};
-  struct sockaddr_in client_addr;
-  socklen_t client_len = sizeof(client_addr);
-  int client_socket =
-      accept(first_arg.vali, (struct sockaddr *)&client_addr, &client_len);
-  if (client_socket < 0) {
-    return_var.type = ERROR;
-    return_var.vals = "Socket failed to accept client.";
-    return return_var;
-  }
-  return_var.type = INTEGER;
-  return_var.vali = client_socket;
-  return return_var;
-}
-
-struct SL_Variable net_recv_posix_fn(struct SL_Code *code,
-                                     struct SL_L_Function func,
-                                     struct SL_Function rfunc) {
-  if (func.total_arguments < 1) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "Error usage at net.recv! Not enough arguments.";
-    return return_var;
-  }
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-  if (first_arg.type != INTEGER) {
-    struct SL_Variable return_var = {0};
-    return_var.type = ERROR;
-    return_var.vals = "First argument must be typed as socket_fd! on net.recv.";
-    return return_var;
-  }
-
-  struct SL_Variable second_arg = {0};
-  struct SL_Variable return_var = {0};
-  int buffer_size = 1024;
-  int gotflag = 0;
-  struct SL_Variable third_arg = {0};
-  if (func.total_arguments > 1) {
-    second_arg = sl_get_argument(*code, func, 1);
-    if (second_arg.type != INTEGER) {
-      struct SL_Variable return_var = {0};
-      return_var.type = ERROR;
-      return_var.vals =
-          "Second argument must be typed as integer! on net.recv.";
-      return return_var;
-    }
-    buffer_size = second_arg.vali;
-    if (func.total_arguments > 2) {
-      gotflag = 1;
-      third_arg = sl_get_argument(*code, func, 2);
-      if (third_arg.type != INTEGER) {
-        struct SL_Variable return_var = {0};
-        return_var.type = ERROR;
-        return_var.vals = "Flag argument must be typed as int! on net.recv.";
-        return return_var;
-      }
-    }
-  }
-  if (buffer_size <= 0) {
-    return_var.type = ERROR;
-    return_var.vals = "Buffer size must be positive on net.recv.";
-    return return_var;
-  }
-  char *buffer = smalloc(&return_var, (size_t)buffer_size + 1);
-  if (return_var.type == ERROR) {
-    fprintf(stderr, "error in net_recv_posix_fn(): %s\nfailed to allocate buffer of size %d\n", 
-            return_var.vals, buffer_size);
-    /* we must free all memory allocated here before returning */
-    return return_var;
-  }
-  int read_size = 0;
-  if (gotflag == 1)
-    read_size = recv(first_arg.vali, buffer, buffer_size, third_arg.vali);
-  else
-    read_size = recv(first_arg.vali, buffer, buffer_size, 0);
-  if (read_size <= 0) {
-    free(buffer);
-    return_var.type = ERROR;
-    return_var.vals = "Nothing received from client.";
-    return return_var;
-  }
-  buffer[read_size] = '\0';
-  return_var.type = STRING;
-  return_var.vals = strdup(buffer);
-  free(buffer);
-  return return_var;
-}
-
 bool posix_condition(int res) {
   return (res < 0);
 }
@@ -7834,7 +7768,6 @@ struct SL_Variable net_connect_posix_fn(struct SL_Code *code,
     server_addr.sin_family = AF_INET;
     server_addr.sin_port = htons(third_arg.vali);
     char *raw_ip = sl_string_getter(second_arg.vals);
-
     if (inet_pton(AF_INET, raw_ip, &server_addr.sin_addr) <= 0) {
       return_var.type = ERROR;
       return_var.vals = "Undefined ip address or format.";
@@ -8036,94 +7969,6 @@ struct SL_Variable console_fgcolor_win_fn(struct SL_Code *code,
   return return_var;
 }
 
-struct SL_Variable console_bgcolor_win_fn(struct SL_Code *code,
-                                          struct SL_L_Function func,
-                                          struct SL_Function rfunc) {
-
-  struct SL_Variable return_var = {0};
-
-  if (func.total_arguments < 1) {
-    return_var.type = ERROR;
-    return_var.vals =
-        "Error usage at console.background_color! Not enough arguments.";
-    return return_var;
-  }
-
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-
-  if (first_arg.type != INTEGER) {
-    return_var.vals = "All items must be typed as COLOR(integer fixed) on "
-                      "console.background_color";
-  }
-
-  const char *color_seq = "\x1b[49m";
-
-  switch (first_arg.vali) {
-  case SL_COLOR_BLACK:
-    color_seq = "\x1b[40m";
-    break;
-  case SL_COLOR_RED:
-    color_seq = "\x1b[41m";
-    break;
-  case SL_COLOR_GREEN:
-    color_seq = "\x1b[42m";
-    break;
-  case SL_COLOR_YELLOW:
-    color_seq = "\x1b[43m";
-    break;
-  case SL_COLOR_BLUE:
-    color_seq = "\x1b[44m";
-    break;
-  case SL_COLOR_MAGENTA:
-    color_seq = "\x1b[45m";
-    break;
-  case SL_COLOR_CYAN:
-    color_seq = "\x1b[46m";
-    break;
-  case SL_COLOR_WHITE:
-    color_seq = "\x1b[47m";
-    break;
-
-  case SL_COLOR_BRIGHT_BLACK:
-    color_seq = "\x1b[100m";
-    break;
-  case SL_COLOR_BRIGHT_RED:
-    color_seq = "\x1b[101m";
-    break;
-  case SL_COLOR_BRIGHT_GREEN:
-    color_seq = "\x1b[102m";
-    break;
-  case SL_COLOR_BRIGHT_YELLOW:
-    color_seq = "\x1b[103m";
-    break;
-  case SL_COLOR_BRIGHT_BLUE:
-    color_seq = "\x1b[104m";
-    break;
-  case SL_COLOR_BRIGHT_MAGENTA:
-    color_seq = "\x1b[105m";
-    break;
-  case SL_COLOR_BRIGHT_CYAN:
-    color_seq = "\x1b[106m";
-    break;
-  case SL_COLOR_BRIGHT_WHITE:
-    color_seq = "\x1b[107m";
-    break;
-
-  case SL_COLOR_DEFAULT:
-  default:
-    color_seq = "\x1b[49m";
-    break;
-  }
-
-  if (!sl_console_write_cstr(color_seq)) {
-    return_var.type = ERROR;
-    return_var.vals = "Failed to set console text attribute.";
-    return return_var;
-  }
-  return_var.type = BOOLEAN;
-  return_var.valb = 1;
-  return return_var;
-}
 
 struct SL_Variable console_reset_color_win_fn(struct SL_Code *code,
                                               struct SL_L_Function func,
@@ -8809,86 +8654,6 @@ struct SL_Variable console_fgcolor_posix_fn(struct SL_Code *code,
     return_var.vals = "Failed to set foreground color.";
     return return_var;
   }
-  return_var.type = BOOLEAN;
-  return_var.valb = 1;
-  return return_var;
-}
-
-struct SL_Variable console_bgcolor_posix_fn(struct SL_Code *code,
-                                            struct SL_L_Function func,
-                                            struct SL_Function rfunc) {
-  struct SL_Variable return_var = {0};
-  if (func.total_arguments < 1) {
-    return_var.type = ERROR;
-    return_var.vals =
-        "Error usage at console.background_color! Not enough arguments.";
-    return return_var;
-  }
-
-  struct SL_Variable first_arg = sl_get_argument(*code, func, 0);
-
-  const char *color_seq = "\x1b[49m";
-  switch (first_arg.vali) {
-  case SL_COLOR_BLACK:
-    color_seq = "\x1b[40m";
-    break;
-  case SL_COLOR_RED:
-    color_seq = "\x1b[41m";
-    break;
-  case SL_COLOR_GREEN:
-    color_seq = "\x1b[42m";
-    break;
-  case SL_COLOR_YELLOW:
-    color_seq = "\x1b[43m";
-    break;
-  case SL_COLOR_BLUE:
-    color_seq = "\x1b[44m";
-    break;
-  case SL_COLOR_MAGENTA:
-    color_seq = "\x1b[45m";
-    break;
-  case SL_COLOR_CYAN:
-    color_seq = "\x1b[46m";
-    break;
-  case SL_COLOR_WHITE:
-    color_seq = "\x1b[47m";
-    break;
-  case SL_COLOR_BRIGHT_BLACK:
-    color_seq = "\x1b[100m";
-    break;
-  case SL_COLOR_BRIGHT_RED:
-    color_seq = "\x1b[101m";
-    break;
-  case SL_COLOR_BRIGHT_GREEN:
-    color_seq = "\x1b[102m";
-    break;
-  case SL_COLOR_BRIGHT_YELLOW:
-    color_seq = "\x1b[103m";
-    break;
-  case SL_COLOR_BRIGHT_BLUE:
-    color_seq = "\x1b[104m";
-    break;
-  case SL_COLOR_BRIGHT_MAGENTA:
-    color_seq = "\x1b[105m";
-    break;
-  case SL_COLOR_BRIGHT_CYAN:
-    color_seq = "\x1b[106m";
-    break;
-  case SL_COLOR_BRIGHT_WHITE:
-    color_seq = "\x1b[107m";
-    break;
-  case SL_COLOR_DEFAULT:
-  default:
-    color_seq = "\x1b[49m";
-    break;
-  }
-
-  if (!sl_console_write_cstr(color_seq)) {
-    return_var.type = ERROR;
-    return_var.vals = "Failed to set background color.";
-    return return_var;
-  }
-
   return_var.type = BOOLEAN;
   return_var.valb = 1;
   return return_var;
@@ -11060,6 +10825,7 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
       sl_add_fixed_int(code, "COLOR_BRIGHT_MAGENTA", SL_COLOR_BRIGHT_MAGENTA);
       sl_add_fixed_int(code, "COLOR_BRIGHT_CYAN", SL_COLOR_BRIGHT_CYAN);
       sl_add_fixed_int(code, "COLOR_BRIGHT_WHITE", SL_COLOR_BRIGHT_WHITE);
+      sl_add_func(code, "console.background_color", console_bgcolor_generic_fn);
 #ifdef _WIN32
       /* For windows, i just read windows-console.pdf from microsoft. */
       hStdIn = GetStdHandle(STD_INPUT_HANDLE);
@@ -11100,7 +10866,6 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
       OldColorAttrs = csbiInfo.wAttributes;
       sl_add_func(code, "console.clear", console_clear_win_fn);
       sl_add_func(code, "console.foreground_color", console_fgcolor_win_fn);
-      sl_add_func(code, "console.background_color", console_bgcolor_win_fn);
       sl_add_func(code, "console.cursor_position",
                   console_cursor_position_win_fn);
       sl_add_func(code, "console.raw_mode", console_raw_mode_win_fn);
@@ -11133,7 +10898,6 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
       atexit(disableRawMode);
       sl_add_func(code, "console.clear", console_clear_posix_fn);
       sl_add_func(code, "console.foreground_color", console_fgcolor_posix_fn);
-      sl_add_func(code, "console.background_color", console_bgcolor_posix_fn);
       sl_add_func(code, "console.cursor_position",
                   console_cursor_position_posix_fn);
       sl_add_func(code, "console.raw_mode", console_raw_mode_posix_fn);
@@ -11891,14 +11655,14 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
 #ifdef MSG_PARTIAL
       sl_add_fixed_int(code, "MSG_PARTIAL", MSG_PARTIAL);
 #endif
+      sl_add_func(code, "net.recv", net_recv_generic_fn);
       sl_add_func(code, "net.listen", net_listen_generic_fn);
+      sl_add_func(code, "net.new_socket", net_new_socket_generic_fn);
+      sl_add_func(code, "net.bind", net_bind_generic_fn);
+      sl_add_func(code, "net.accept", net_accept_generic_fn);
 #ifdef _WIN32
       WSADATA wsaData;
       WSAStartup(MAKEWORD(2, 2), &wsaData);
-      sl_add_func(code, "net.new_socket", net_new_socket_win_fn);
-      sl_add_func(code, "net.bind", net_bind_win_fn);
-      sl_add_func(code, "net.accept", net_accept_win_fn);
-      sl_add_func(code, "net.recv", net_recv_win_fn);
       sl_add_func(code, "net.send", net_send_win_fn);
       sl_add_func(code, "net.connect", net_connect_win_fn);
       sl_add_func(code, "net.select", net_select_win_fn);
@@ -11912,10 +11676,6 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
       sl_add_func(code, "net.set_nonblocking", net_set_nonblocking_win_fn);
       sl_add_func(code, "net.close", net_close_win_fn);
 #else
-      sl_add_func(code, "net.new_socket", net_new_socket_posix_fn);
-      sl_add_func(code, "net.bind", net_bind_posix_fn);
-      sl_add_func(code, "net.accept", net_accept_posix_fn);
-      sl_add_func(code, "net.recv", net_recv_posix_fn);
       sl_add_func(code, "net.send", net_send_posix_fn);
       sl_add_func(code, "net.connect", net_connect_posix_fn);
       sl_add_func(code, "net.select", net_select_posix_fn);
