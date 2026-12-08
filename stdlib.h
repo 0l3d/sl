@@ -6724,7 +6724,7 @@ struct SL_Variable net_bind_generic_fn(struct SL_Code *code,
     struct sockaddr_in server_addr;
     server_addr.sin_family = AF_INET;
 #ifdef _WIN32
-    server_addr.sin_port = htons((u_short)third_arg.vali);
+    server_addr.sin_port = htons((uint16_t)third_arg.vali);
 #else
     server_addr.sin_port = htons(third_arg.vali);
 #endif
@@ -6763,7 +6763,7 @@ struct SL_Variable net_bind_generic_fn(struct SL_Code *code,
     }
     struct sockaddr_in server_addr;
     server_addr.sin_family = (short)second_arg.vali;
-    server_addr.sin_port = htons((u_short)fourth_arg.vali);
+    server_addr.sin_port = htons((uint16_t)fourth_arg.vali);
     server_addr.sin_addr.s_addr = third_arg.vali;
 
 #ifdef _WIN32
@@ -7273,7 +7273,7 @@ struct SL_Variable net_connect_win_fn(struct SL_Code *code,
 
     struct sockaddr_in server_addr;
     server_addr.sin_family = AF_INET;
-    server_addr.sin_port = htons((u_short)third_arg.vali);
+    server_addr.sin_port = htons((uint16_t)third_arg.vali);
     char *raw_ip = sl_string_getter(second_arg.vals);
 
     if (inet_pton(AF_INET, raw_ip, &server_addr.sin_addr) <= 0) {
@@ -7306,7 +7306,7 @@ struct SL_Variable net_connect_win_fn(struct SL_Code *code,
     }
     struct sockaddr_in server_addr;
     server_addr.sin_family = (short)second_arg.vali;
-    server_addr.sin_port = htons((u_short)fourth_arg.vali);
+    server_addr.sin_port = htons((uint16_t)fourth_arg.vali);
     server_addr.sin_addr.s_addr = third_arg.vali;
 
     int bd = connect((SOCKET)first_arg.vali, (struct sockaddr *)&server_addr,
