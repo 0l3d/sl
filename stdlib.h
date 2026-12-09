@@ -11831,11 +11831,11 @@ static int use_library(const char *git, struct SL_Code *code) {
              "again.\n");
       printf("SL_LOG: Please check the repository URL, your internet "
              "connection, Git installation, and shell configuration.\n");
-      goto fail;
+      free(dir);
+      return 0;
     }
     free(cmd);
-  }
-  fclose(dirf);
+  } else fclose(dirf);
   free(dir);
 
   char *file_template = "%s/%s/lib.sl";
@@ -11845,24 +11845,18 @@ static int use_library(const char *git, struct SL_Code *code) {
 
   char *import_synt = smalloc(NULL, 7 + file_size); /* "import " = 7 */
   snprintf(import_synt, 7 + file_size, "import %s", file);
+  free(file);
+
   struct SL_Variable ret = sl_dostr_sl_process(code, import_synt);
   free(import_synt);
+
   if (ret.type == ERROR) {
     char *raw_text = sl_string_getter(ret.vals);
     fprintf(stderr, "error: %s", raw_text);
     free(raw_text);
   }
 
-  free(dir);
-  free(file);
-
   return 1;
-
-fail:
-  free(dir);
-  free(file);
-
-  return 0;
 }
 
 static void setup_gitignore(void) {
