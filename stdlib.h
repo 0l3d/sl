@@ -11808,19 +11808,12 @@ const char *repo_name(const char *url) {
 }
 
 static int use_library(const char *git, struct SL_Code *code) {
-  char *dir;
-  char *file;
-
   const char *name = repo_name(git);
 
-  dir = malloc(strlen(LIB_ROOT) + strlen(name) + 2);
-  file = malloc(strlen(LIB_ROOT) + strlen(name) + 9);
-
-  if (!dir || !file)
-    goto fail;
-
-  sprintf(dir, "%s/%s", LIB_ROOT, name);
-  sprintf(file, "%s/%s/lib.sl", LIB_ROOT, name);
+  char *dir_template = "%s/%s";
+  size_t dir_size = 1 + (unsigned)snprintf(NULL, 0, dir_template, LIB_ROOT, name);
+  char *dir = smalloc(NULL, dir_size);
+  snprintf(dir, dir_size, dir_template, LIB_ROOT, name);
 
   FILE *dirf = fopen(dir, "r");
   if (dirf == NULL) {
@@ -11843,11 +11836,17 @@ static int use_library(const char *git, struct SL_Code *code) {
     free(cmd);
   }
   fclose(dirf);
+  free(dir);
 
-  size_t len = strlen(file);
-  char *import_synt = smalloc(NULL, 8 + len); /* "import " = 7 */
-  snprintf(import_synt, 8 + len, "import %s", file);
+  char *file_template = "%s/%s/lib.sl";
+  size_t file_size = 1 + (unsigned)snprintf(NULL, 0, file_template, LIB_ROOT, name);
+  char *file = smalloc(NULL, file_size);
+  snprintf(file, file_size, file_template, LIB_ROOT, name);
+
+  char *import_synt = smalloc(NULL, 7 + file_size); /* "import " = 7 */
+  snprintf(import_synt, 7 + file_size, "import %s", file);
   struct SL_Variable ret = sl_dostr_sl_process(code, import_synt);
+  free(import_synt);
   if (ret.type == ERROR) {
     char *raw_text = sl_string_getter(ret.vals);
     fprintf(stderr, "error: %s", raw_text);
@@ -11856,7 +11855,6 @@ static int use_library(const char *git, struct SL_Code *code) {
 
   free(dir);
   free(file);
-  free(import_synt);
 
   return 1;
 
