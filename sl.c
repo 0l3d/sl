@@ -119,13 +119,19 @@ struct SL_Variable sl_copy_variable(struct SL_Variable var) {
   struct SL_Variable copy = var;
 
   if (var.name != NULL) {
-    copy.name = sstrdup(NULL, var.name);
+    copy.name = sstrdup(&var, var.name);
   }
 
   if ((var.type == STRING || var.type == RETURN) && var.vals != NULL) {
-    copy.vals = sstrdup(NULL, var.vals);
+    copy.vals = sstrdup(&var, var.vals);
   } else if (var.type == BYTES && var.vals != NULL) {
     copy.vals = sl_bytes_copy(var.vals, var.length);
+  }
+
+  if (var.type == ERROR) {
+    fprintf(stderr, "sstrdup() failed to create a new SL variable name\n");
+    sl_free_variable(&var);
+    exit(EXIT_FAILURE);
   }
 
   return copy;
@@ -136,7 +142,13 @@ static struct SL_Variable copy_value_without_name(struct SL_Variable var) {
   copy.name = NULL;
 
   if ((var.type == STRING || var.type == RETURN) && var.vals != NULL) {
-    copy.vals = sstrdup(NULL, var.vals);
+    copy.vals = sstrdup(&copy, var.vals);
+    if (copy.type == ERROR) {
+      fprintf(stderr, "sstrdup() failed to duplicate string\n");
+      sl_free_variable(&var);
+      exit(EXIT_FAILURE);
+    }
+      
   } else if (var.type == BYTES && var.vals != NULL) {
     copy.vals = sl_bytes_copy(var.vals, var.length);
   }
@@ -843,9 +855,13 @@ struct SL_Variable sl_word_to_var_converter(char *word) {
     break;
   case RETURN:
     v.type = RETURN;
-    v.vals = sstrdup(NULL, word);
+    v.vals = sstrdup(&v, word);
+    if (v.type == ERROR) {
+      fprintf(stderr, "sstrdup() failed to allocate memory\n");
+      sl_free_variable(&v);
+      exit(EXIT_FAILURE);
+    }
     v.cache_index = -1;
-
     if (word[0] == '$') {
       v.hash = sl_hash_string(word + 1);
     }
@@ -2985,6 +3001,7 @@ vm_call_native(struct SL_Code *code, uint32_t func_idx, uint32_t arg_count) {
           result.vals = sl_bytes_copy(result.vals, result.length);
         else
           result.vals = sstrdup(NULL, result.vals);
+	
         break;
       }
     }
@@ -3049,7 +3066,12 @@ static inline void vm_push_variable_value(struct SL_Code *code,
   slot->name = NULL;
   if ((source->type == STRING || source->type == RETURN) &&
       source->vals != NULL) {
-    slot->vals = sstrdup(NULL, source->vals);
+    slot->vals = sstrdup(slot, source->vals);
+    if (slot->type == ERROR) {
+      fprintf(stderr, "sstrdup() failed to allocate memory for slot \'vals\' member");
+      
+      exit(EXIT_FAILURE);
+    }
   } else if (source->type == BYTES && source->vals != NULL) {
     slot->vals = sl_bytes_copy(source->vals, source->length);
   }
