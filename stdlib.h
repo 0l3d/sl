@@ -4544,18 +4544,12 @@ struct SL_Variable string_remove_at_fn(struct SL_Code *code,
     return_var.vals = "Buffer over/underflow!";
 
     free(raw_str);
-
     return return_var;
   }
 
-  char *result = malloc(len);
-
-  if (result == NULL) {
-    return_var.type = ERROR;
-    return_var.vals = "Memory allocation failed.";
-
+  char *result = smalloc(&return_var, len);
+  if (return_var.type == ERROR) {
     free(raw_str);
-
     return return_var;
   }
 
@@ -4696,9 +4690,9 @@ struct SL_Variable string_split_fn(struct SL_Code *code,
   while ((tokenize = strstr(current, splt_token)) != NULL) {
     size_t token_len = (size_t)(tokenize - current);
 
-    char *part = malloc(token_len + 1);
+    char *part = smalloc(&return_var, token_len + 1);
 
-    if (part == NULL) {
+    if (return_var.type == ERROR) {
       free(splt_string);
       free(splt_token);
 
@@ -4845,20 +4839,14 @@ struct SL_Variable string_slice_fn(struct SL_Code *code,
     return_var.vals = "Buffer over/underflow!";
 
     free(raw_str);
-
     return return_var;
   }
 
   size_t slice_len = (size_t)(end - start);
 
-  char *result = malloc(slice_len + 1);
-
-  if (result == NULL) {
-    return_var.type = ERROR;
-    return_var.vals = "Memory allocation failed.";
-
+  char *result = smalloc(&return_var, slice_len + 1);
+  if (return_var.type == ERROR) {
     free(raw_str);
-
     return return_var;
   }
 
@@ -4945,14 +4933,9 @@ struct SL_Variable string_trim_fn(struct SL_Code *code,
 
   size_t len = end - start;
 
-  char *result = malloc(len + 1);
-
-  if (result == NULL) {
-    return_var.type = ERROR;
-    return_var.vals = "Memory allocation failed.";
-
+  char *result = smalloc(&return_var, len + 1);
+  if (return_var.type == ERROR) {
     free(raw_str);
-
     return return_var;
   }
 
@@ -5218,13 +5201,12 @@ struct SL_Variable sys_popen_fn(struct SL_Code *code, struct SL_L_Function func,
 
   size_t capacity = 4096;
   size_t length = 0;
-  char *buffer = malloc(capacity);
+  char *buffer = smalloc(&return_var, capacity);
 
-  if (buffer == NULL) {
+  if (return_var.type == ERROR) {
     pclose(cmd_out);
     free(command);
-    return_var.vals = "buffer failed to allocate memory";
-    return_var.type = ERROR;
+    return return_var;
   }
 
   int c;
@@ -11825,18 +11807,24 @@ static int use_library(const char *git, struct SL_Code *code) {
 
     char *cmd = smalloc(NULL, cmd_size);
     snprintf(cmd, cmd_size, cmd_template, git, dir);	/* write command to buffer */
+    free(dir);
 
+    /* TODO: replace system() with execvp() 
+     * avoids shell expansion */
     if (system(cmd) != 0) {
       printf("SL_LOG: Failed to clone Git repository. Please check and try "
              "again.\n");
       printf("SL_LOG: Please check the repository URL, your internet "
              "connection, Git installation, and shell configuration.\n");
-      free(dir);
+      free(cmd);
       return 0;
     }
     free(cmd);
-  } else fclose(dirf);
-  free(dir);
+  } else {
+    fclose(dirf);
+    free(dir);
+  }
+
 
   char *file_template = "%s/%s/lib.sl";
   size_t file_size = 1 + (unsigned)snprintf(NULL, 0, file_template, LIB_ROOT, name);
