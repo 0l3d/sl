@@ -612,8 +612,8 @@ struct SL_Variable sl_run_callback_function(struct SL_Code *code,
     code->vars[code->total_vars] = args[i];
     lfunc.argument_indexes[lfunc.total_arguments] = code->total_vars;
     code->vars[code->total_vars].name = NULL;
-    if (args[i].name != NULL) {
-      code->vars[code->total_vars].name = strdup(args[i].name);
+    if (args[i].name != NULL){
+      code->vars[code->total_vars].name = sstrdup(NULL, args[i].name);
     }
     lfunc.total_arguments++;
     code->total_vars++;
@@ -753,18 +753,19 @@ struct SL_Variable dyn_create_callback_fn(struct SL_Code *code,
   struct SL_DynCallback_Ctx *ctx = smalloc(&return_var, sizeof(struct SL_DynCallback_Ctx));
   if (return_var.type == ERROR) {
     fprintf(stderr, "error in dyn_create_callback_fn(): %s\n", return_var.vals);
-    /* we must free all memory allocated here before exiting */
+    sl_free_variable(&target_func);
+    sl_free_variable(&sig_arg);
     exit(EXIT_FAILURE);
   }
 
   ctx->code = code;
 
   char *raw_sig = sl_string_getter(sig_arg.vals);
-  ctx->signature = strdup(raw_sig);
+  ctx->signature = sstrdup(NULL, raw_sig);
   free(raw_sig);
 
   char *raw_func_name = sl_string_getter(target_func.vals);
-  ctx->func_name = strdup(raw_func_name);
+  ctx->func_name = sstrdup(NULL, raw_func_name);
   free(raw_func_name);
 
   DCCallback *cb =
@@ -2024,13 +2025,12 @@ struct SL_Variable dyn_call_fn(struct SL_Code *code, struct SL_L_Function func,
     }
     case STRING: {
       char *str = sl_string_getter(arg.vals);
-
       if (alloc_count >= alloc_capacity) {
         alloc_capacity *= 2;
         allocated_strings =
             srealloc(&return_var, allocated_strings, alloc_capacity * sizeof(char *));
-		if (return_var.type == ERROR) 
-			return return_var;
+          if (return_var.type == ERROR)
+            return return_var;
       }
 
       allocated_strings[alloc_count++] = str;
@@ -3890,8 +3890,8 @@ struct SL_Variable types_sizeof_fn(struct SL_Code *code,
       free(string);
       break;
     }
-	case BYTES: {
-	  total_size += arg.length;
+    case BYTES: {
+      total_size += arg.length;
       break;
     }
 
@@ -4544,18 +4544,12 @@ struct SL_Variable string_remove_at_fn(struct SL_Code *code,
     return_var.vals = "Buffer over/underflow!";
 
     free(raw_str);
-
     return return_var;
   }
 
-  char *result = malloc(len);
-
-  if (result == NULL) {
-    return_var.type = ERROR;
-    return_var.vals = "Memory allocation failed.";
-
+  char *result = smalloc(&return_var, len);
+  if (return_var.type == ERROR) {
     free(raw_str);
-
     return return_var;
   }
 
@@ -4696,9 +4690,9 @@ struct SL_Variable string_split_fn(struct SL_Code *code,
   while ((tokenize = strstr(current, splt_token)) != NULL) {
     size_t token_len = (size_t)(tokenize - current);
 
-    char *part = malloc(token_len + 1);
+    char *part = smalloc(&return_var, token_len + 1);
 
-    if (part == NULL) {
+    if (return_var.type == ERROR) {
       free(splt_string);
       free(splt_token);
 
@@ -4845,20 +4839,14 @@ struct SL_Variable string_slice_fn(struct SL_Code *code,
     return_var.vals = "Buffer over/underflow!";
 
     free(raw_str);
-
     return return_var;
   }
 
   size_t slice_len = (size_t)(end - start);
 
-  char *result = malloc(slice_len + 1);
-
-  if (result == NULL) {
-    return_var.type = ERROR;
-    return_var.vals = "Memory allocation failed.";
-
+  char *result = smalloc(&return_var, slice_len + 1);
+  if (return_var.type == ERROR) {
     free(raw_str);
-
     return return_var;
   }
 
@@ -4945,14 +4933,9 @@ struct SL_Variable string_trim_fn(struct SL_Code *code,
 
   size_t len = end - start;
 
-  char *result = malloc(len + 1);
-
-  if (result == NULL) {
-    return_var.type = ERROR;
-    return_var.vals = "Memory allocation failed.";
-
+  char *result = smalloc(&return_var, len + 1);
+  if (return_var.type == ERROR) {
     free(raw_str);
-
     return return_var;
   }
 
@@ -5218,13 +5201,12 @@ struct SL_Variable sys_popen_fn(struct SL_Code *code, struct SL_L_Function func,
 
   size_t capacity = 4096;
   size_t length = 0;
-  char *buffer = malloc(capacity);
+  char *buffer = smalloc(&return_var, capacity);
 
-  if (buffer == NULL) {
+  if (return_var.type == ERROR) {
     pclose(cmd_out);
     free(command);
-    return_var.vals = "buffer failed to allocate memory";
-    return_var.type = ERROR;
+    return return_var;
   }
 
   int c;
@@ -11808,64 +11790,59 @@ const char *repo_name(const char *url) {
 }
 
 static int use_library(const char *git, struct SL_Code *code) {
-  char *dir;
-  char *file;
-  char *cmd;
-
   const char *name = repo_name(git);
 
-  dir = malloc(strlen(LIB_ROOT) + strlen(name) + 2);
-  file = malloc(strlen(LIB_ROOT) + strlen(name) + 9);
-
-  if (!dir || !file)
-    goto fail;
-
-  sprintf(dir, "%s/%s", LIB_ROOT, name);
-  sprintf(file, "%s/%s/lib.sl", LIB_ROOT, name);
-
-  cmd = malloc(strlen(git) + strlen(dir) + 32);
-
-  if (!cmd)
-    goto fail;
+  char *dir_template = "%s/%s";
+  size_t dir_size = 1 + (unsigned)snprintf(NULL, 0, dir_template, LIB_ROOT, name);
+  char *dir = smalloc(NULL, dir_size);
+  snprintf(dir, dir_size, dir_template, LIB_ROOT, name);
 
   FILE *dirf = fopen(dir, "r");
   if (dirf == NULL) {
-    sprintf(cmd, "git clone \"%s\" \"%s\"", git, dir);
     printf("SL_LOG: Library not found, downloading from Git: %s\n", git);
+
+    char *cmd_template = "git clone \"%s\" \"%s\"";
+    /* calculate command size */
+    size_t cmd_size = 1 + (unsigned)snprintf(NULL, 0, cmd_template, git, dir);
+
+    char *cmd = smalloc(NULL, cmd_size);
+    snprintf(cmd, cmd_size, cmd_template, git, dir);	/* write command to buffer */
+    free(dir);
+
+    /* TODO: replace system() with execvp() avoids shell expansion */
     if (system(cmd) != 0) {
       printf("SL_LOG: Failed to clone Git repository. Please check and try "
              "again.\n");
       printf("SL_LOG: Please check the repository URL, your internet "
              "connection, Git installation, and shell configuration.\n");
       free(cmd);
-      goto fail;
+      return 0;
     }
+    free(cmd);
+  } else {
+    fclose(dirf);
+    free(dir);
   }
-  fclose(dirf);
 
-  free(cmd);
+  char *file_template = "%s/%s/lib.sl";
+  size_t file_size = 1 + (unsigned)snprintf(NULL, 0, file_template, LIB_ROOT, name);
+  char *file = smalloc(NULL, file_size);
+  snprintf(file, file_size, file_template, LIB_ROOT, name);
 
-  int len = strlen(file);
-  char *import_synt = malloc(8 + len); /* "import " = 7 */
-  snprintf(import_synt, 8 + len, "import %s", file);
+  char *import_synt = smalloc(NULL, 7 + file_size); /* "import " = 7 */
+  snprintf(import_synt, 7 + file_size, "import %s", file);
+  free(file);
+
   struct SL_Variable ret = sl_dostr_sl_process(code, import_synt);
+  free(import_synt);
+
   if (ret.type == ERROR) {
     char *raw_text = sl_string_getter(ret.vals);
     fprintf(stderr, "error: %s", raw_text);
     free(raw_text);
   }
 
-  free(dir);
-  free(file);
-  free(import_synt);
-
   return 1;
-
-fail:
-  free(dir);
-  free(file);
-
-  return 0;
 }
 
 static void setup_gitignore(void) {
