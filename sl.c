@@ -129,7 +129,7 @@ struct SL_Variable sl_copy_variable(struct SL_Variable var) {
   }
 
   if (var.type == ERROR) {
-    fprintf(stderr, "sstrdup() failed to create a new SL variable name\n");
+    fprintf(stderr, var.vals);
     sl_free_variable(&var);
     exit(EXIT_FAILURE);
   }
@@ -144,7 +144,7 @@ static struct SL_Variable copy_value_without_name(struct SL_Variable var) {
   if ((var.type == STRING || var.type == RETURN) && var.vals != NULL) {
     copy.vals = sstrdup(&copy, var.vals);
     if (copy.type == ERROR) {
-      fprintf(stderr, "sstrdup() failed to duplicate string\n");
+      fprintf(stderr, "error in copy_value_without_name(): %s", copy.vals);
       sl_free_variable(&var);
       exit(EXIT_FAILURE);
     }
@@ -3001,7 +3001,6 @@ vm_call_native(struct SL_Code *code, uint32_t func_idx, uint32_t arg_count) {
           result.vals = sl_bytes_copy(result.vals, result.length);
         else
           result.vals = sstrdup(NULL, result.vals);
-	
         break;
       }
     }
@@ -3068,8 +3067,7 @@ static inline void vm_push_variable_value(struct SL_Code *code,
       source->vals != NULL) {
     slot->vals = sstrdup(slot, source->vals);
     if (slot->type == ERROR) {
-      fprintf(stderr, "sstrdup() failed to allocate memory for slot \'vals\' member");
-      
+      fprintf(stderr, "vm_push_variable_value() encountered an error: %s", slot->vals);
       exit(EXIT_FAILURE);
     }
   } else if (source->type == BYTES && source->vals != NULL) {

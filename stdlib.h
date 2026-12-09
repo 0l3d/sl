@@ -612,8 +612,8 @@ struct SL_Variable sl_run_callback_function(struct SL_Code *code,
     code->vars[code->total_vars] = args[i];
     lfunc.argument_indexes[lfunc.total_arguments] = code->total_vars;
     code->vars[code->total_vars].name = NULL;
-    if (args[i].name != NULL) {
-      code->vars[code->total_vars].name = strdup(args[i].name);
+    if (args[i].name != NULL){
+      code->vars[code->total_vars].name = sstrdup(NULL, args[i].name);
     }
     lfunc.total_arguments++;
     code->total_vars++;
@@ -753,18 +753,19 @@ struct SL_Variable dyn_create_callback_fn(struct SL_Code *code,
   struct SL_DynCallback_Ctx *ctx = smalloc(&return_var, sizeof(struct SL_DynCallback_Ctx));
   if (return_var.type == ERROR) {
     fprintf(stderr, "error in dyn_create_callback_fn(): %s\n", return_var.vals);
-    /* we must free all memory allocated here before exiting */
+    sl_free_variable(&target_func);
+    sl_free_variable(&sig_arg);
     exit(EXIT_FAILURE);
   }
 
   ctx->code = code;
 
   char *raw_sig = sl_string_getter(sig_arg.vals);
-  ctx->signature = strdup(raw_sig);
+  ctx->signature = sstrdup(NULL, raw_sig);
   free(raw_sig);
 
   char *raw_func_name = sl_string_getter(target_func.vals);
-  ctx->func_name = strdup(raw_func_name);
+  ctx->func_name = sstrdup(NULL, raw_func_name);
   free(raw_func_name);
 
   DCCallback *cb =
@@ -2024,13 +2025,12 @@ struct SL_Variable dyn_call_fn(struct SL_Code *code, struct SL_L_Function func,
     }
     case STRING: {
       char *str = sl_string_getter(arg.vals);
-
       if (alloc_count >= alloc_capacity) {
         alloc_capacity *= 2;
         allocated_strings =
             srealloc(&return_var, allocated_strings, alloc_capacity * sizeof(char *));
-		if (return_var.type == ERROR) 
-			return return_var;
+          if (return_var.type == ERROR)
+            return return_var;
       }
 
       allocated_strings[alloc_count++] = str;
@@ -3890,8 +3890,8 @@ struct SL_Variable types_sizeof_fn(struct SL_Code *code,
       free(string);
       break;
     }
-	case BYTES: {
-	  total_size += arg.length;
+    case BYTES: {
+      total_size += arg.length;
       break;
     }
 
@@ -11809,8 +11809,7 @@ static int use_library(const char *git, struct SL_Code *code) {
     snprintf(cmd, cmd_size, cmd_template, git, dir);	/* write command to buffer */
     free(dir);
 
-    /* TODO: replace system() with execvp() 
-     * avoids shell expansion */
+    /* TODO: replace system() with execvp() avoids shell expansion */
     if (system(cmd) != 0) {
       printf("SL_LOG: Failed to clone Git repository. Please check and try "
              "again.\n");
@@ -11824,7 +11823,6 @@ static int use_library(const char *git, struct SL_Code *code) {
     fclose(dirf);
     free(dir);
   }
-
 
   char *file_template = "%s/%s/lib.sl";
   size_t file_size = 1 + (unsigned)snprintf(NULL, 0, file_template, LIB_ROOT, name);
