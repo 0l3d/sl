@@ -11810,7 +11810,6 @@ const char *repo_name(const char *url) {
 static int use_library(const char *git, struct SL_Code *code) {
   char *dir;
   char *file;
-  char *cmd;
 
   const char *name = repo_name(git);
 
@@ -11823,30 +11822,30 @@ static int use_library(const char *git, struct SL_Code *code) {
   sprintf(dir, "%s/%s", LIB_ROOT, name);
   sprintf(file, "%s/%s/lib.sl", LIB_ROOT, name);
 
-  cmd = malloc(strlen(git) + strlen(dir) + 32);
-
-  if (!cmd)
-    goto fail;
-
   FILE *dirf = fopen(dir, "r");
   if (dirf == NULL) {
-    sprintf(cmd, "git clone \"%s\" \"%s\"", git, dir);
     printf("SL_LOG: Library not found, downloading from Git: %s\n", git);
+
+    char *cmd_template = "git clone \"%s\" \"%s\"";
+    /* calculate command size */
+    size_t cmd_size = 1 + (unsigned)snprintf(NULL, 0, cmd_template, git, dir);
+
+    char *cmd = smalloc(NULL, cmd_size);
+    snprintf(cmd, cmd_size, cmd_template, git, dir);	/* write command to buffer */
+
     if (system(cmd) != 0) {
       printf("SL_LOG: Failed to clone Git repository. Please check and try "
              "again.\n");
       printf("SL_LOG: Please check the repository URL, your internet "
              "connection, Git installation, and shell configuration.\n");
-      free(cmd);
       goto fail;
     }
+    free(cmd);
   }
   fclose(dirf);
 
-  free(cmd);
-
-  int len = strlen(file);
-  char *import_synt = malloc(8 + len); /* "import " = 7 */
+  size_t len = strlen(file);
+  char *import_synt = smalloc(NULL, 8 + len); /* "import " = 7 */
   snprintf(import_synt, 8 + len, "import %s", file);
   struct SL_Variable ret = sl_dostr_sl_process(code, import_synt);
   if (ret.type == ERROR) {
