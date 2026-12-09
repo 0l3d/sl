@@ -118,21 +118,13 @@ char *sl_bytes_copy(const char *bytes, size_t length) {
 struct SL_Variable sl_copy_variable(struct SL_Variable var) {
   struct SL_Variable copy = var;
 
-  if (var.name != NULL) {
-    copy.name = sstrdup(&var, var.name);
-  }
+  if (var.name != NULL)
+    copy.name = sstrdup(NULL, var.name);
 
-  if ((var.type == STRING || var.type == RETURN) && var.vals != NULL) {
-    copy.vals = sstrdup(&var, var.vals);
-  } else if (var.type == BYTES && var.vals != NULL) {
+  if ((var.type == STRING || var.type == RETURN) && var.vals != NULL)
+    copy.vals = sstrdup(NULL, var.vals);
+  else if (var.type == BYTES && var.vals != NULL)
     copy.vals = sl_bytes_copy(var.vals, var.length);
-  }
-
-  if (var.type == ERROR) {
-    fprintf(stderr, var.vals);
-    sl_free_variable(&var);
-    exit(EXIT_FAILURE);
-  }
 
   return copy;
 }
@@ -141,17 +133,10 @@ static struct SL_Variable copy_value_without_name(struct SL_Variable var) {
   struct SL_Variable copy = var;
   copy.name = NULL;
 
-  if ((var.type == STRING || var.type == RETURN) && var.vals != NULL) {
-    copy.vals = sstrdup(&copy, var.vals);
-    if (copy.type == ERROR) {
-      fprintf(stderr, "error in copy_value_without_name(): %s", copy.vals);
-      sl_free_variable(&var);
-      exit(EXIT_FAILURE);
-    }
-      
-  } else if (var.type == BYTES && var.vals != NULL) {
+  if ((var.type == STRING || var.type == RETURN) && var.vals != NULL)
+    copy.vals = sstrdup(NULL, var.vals);
+  else if (var.type == BYTES && var.vals != NULL)
     copy.vals = sl_bytes_copy(var.vals, var.length);
-  }
 
   return copy;
 }
@@ -812,11 +797,7 @@ struct SL_Variable sl_word_to_var_converter(char *word) {
     v.valf = strtod(word, NULL);
     break;
   case STRING:
-    v.vals = sstrdup(&v, word);
-    if (v.type == ERROR) {
-      fprintf(stderr, "error: in sl_word_to_var_converter(): %s\n", v.vals);
-      exit(EXIT_FAILURE);
-    }
+    v.vals = sstrdup(NULL, word);
     break;
   case BOOLEAN:
     if (word[0] == 'f')
@@ -854,13 +835,7 @@ struct SL_Variable sl_word_to_var_converter(char *word) {
     }
     break;
   case RETURN:
-    v.type = RETURN;
-    v.vals = sstrdup(&v, word);
-    if (v.type == ERROR) {
-      fprintf(stderr, "sstrdup() failed to allocate memory\n");
-      sl_free_variable(&v);
-      exit(EXIT_FAILURE);
-    }
+    v.vals = sstrdup(NULL, word);
     v.cache_index = -1;
     if (word[0] == '$') {
       v.hash = sl_hash_string(word + 1);
@@ -3065,11 +3040,7 @@ static inline void vm_push_variable_value(struct SL_Code *code,
   slot->name = NULL;
   if ((source->type == STRING || source->type == RETURN) &&
       source->vals != NULL) {
-    slot->vals = sstrdup(slot, source->vals);
-    if (slot->type == ERROR) {
-      fprintf(stderr, "vm_push_variable_value() encountered an error: %s", slot->vals);
-      exit(EXIT_FAILURE);
-    }
+    slot->vals = sstrdup(NULL, source->vals);
   } else if (source->type == BYTES && source->vals != NULL) {
     slot->vals = sl_bytes_copy(source->vals, source->length);
   }
@@ -3425,7 +3396,7 @@ break;
           sl_free_variable(&left);
           sl_free_variable(&right);
           fprintf(stderr, "left and right strings are too long to be concatenated\n");
-          fprintf(stderr, "(sum is above %ubit integer limit\n", 8 * sizeof(size_t));
+          fprintf(stderr, "(sum is above %zu-bit integer limit\n", 8 * sizeof(size_t));
           exit(EXIT_FAILURE);
         }
         size_t joined_len = left_len + right_len;
