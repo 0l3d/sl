@@ -3427,12 +3427,11 @@ break;
           sl_free_variable(&left);
           sl_free_variable(&right);
           fprintf(stderr, "left and right strings are too long to be concatenated\n");
-          fprintf(stderr, "(sum is above %ubit integer limit\n", sizeof(size_t));
+          fprintf(stderr, "(sum is above %ubit integer limit\n", 8 * sizeof(size_t));
           exit(EXIT_FAILURE);
         }
-
-        size_t joined_len = left_len + left_len;
-        char *joined = smalloc(&result, joined_len);
+        size_t joined_len = left_len + right_len;
+        char *joined = smalloc(&result, joined_len + 1);
         if (result.type == ERROR) {
           /* free everything on failure */
           free(left_str);
@@ -3442,8 +3441,7 @@ break;
           fprintf(stderr, "error: in vm_loop(): %s", result.vals);
           exit(EXIT_FAILURE);
         }
-        strcpy(joined, left_str);
-        strcat(joined, right_str);
+        snprintf(joined, joined_len + 1, "%s%s", left_str, right_str);
         result.vals = sl_quote_string(joined);
         free(joined);
         free(left_str);
