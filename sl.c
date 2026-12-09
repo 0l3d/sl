@@ -3419,8 +3419,20 @@ break;
         }
         char *left_str = sl_string_getter(left.vals);
         char *right_str = sl_string_getter(right.vals);
-        size_t len = strlen(left_str) + strlen(right_str);
-        char *joined = smalloc(&result, len + 1);
+        size_t left_len = strlen(left_str);
+        size_t right_len = strlen(right_str);
+        if (left_len > SIZE_MAX - right_len - 1) {
+          free(left_str);
+          free(right_str);
+          sl_free_variable(&left);
+          sl_free_variable(&right);
+          fprintf(stderr, "left and right strings are too long to be concatenated\n");
+          fprintf(stderr, "(sum is above %ubit integer limit\n", sizeof(size_t));
+          exit(EXIT_FAILURE);
+        }
+
+        size_t joined_len = left_len + left_len;
+        char *joined = smalloc(&result, joined_len);
         if (result.type == ERROR) {
           /* free everything on failure */
           free(left_str);
