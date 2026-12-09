@@ -119,11 +119,11 @@ struct SL_Variable sl_copy_variable(struct SL_Variable var) {
   struct SL_Variable copy = var;
 
   if (var.name != NULL) {
-    copy.name = strdup(var.name);
+    copy.name = sstrdup(NULL, var.name);
   }
 
   if ((var.type == STRING || var.type == RETURN) && var.vals != NULL) {
-    copy.vals = strdup(var.vals);
+    copy.vals = sstrdup(NULL, var.vals);
   } else if (var.type == BYTES && var.vals != NULL) {
     copy.vals = sl_bytes_copy(var.vals, var.length);
   }
@@ -136,7 +136,7 @@ static struct SL_Variable copy_value_without_name(struct SL_Variable var) {
   copy.name = NULL;
 
   if ((var.type == STRING || var.type == RETURN) && var.vals != NULL) {
-    copy.vals = strdup(var.vals);
+    copy.vals = sstrdup(NULL, var.vals);
   } else if (var.type == BYTES && var.vals != NULL) {
     copy.vals = sl_bytes_copy(var.vals, var.length);
   }
@@ -148,7 +148,7 @@ struct SL_Function sl_copy_function(struct SL_Function function) {
   struct SL_Function copy = function;
 
   if (function.name != NULL) {
-    copy.name = strdup(function.name);
+    copy.name = sstrdup(NULL, function.name);
   }
 
   if (function.arguments != NULL && function.total_arguments > 0) {
@@ -508,7 +508,7 @@ static void sl_import_registry_add(struct SL_ImportRegistry *registry,
         srealloc(NULL, registry->module_names,
                  registry->modules_capacity * sizeof(char *));
   }
-  registry->module_names[registry->total_modules++] = strdup(module_name);
+  registry->module_names[registry->total_modules++] = sstrdup(NULL, module_name);
 }
 
 static void sl_import_registry_free(struct SL_ImportRegistry *registry) {
@@ -537,9 +537,9 @@ static char *sl_dir_of(const char *path) {
       last = p;
 
   if (last == NULL)
-    return strdup(".");
+    return sstrdup(NULL, ".");
   if (last == path)
-    return strdup("/");
+    return sstrdup(NULL, "/");
 
   size_t length = (size_t)(last - path);
   char *dir = smalloc(NULL, length + 1);
@@ -594,7 +594,7 @@ static int sl_expand_imports(char ***tokens, int token_count,
           "Expected: import <file_name> (without string literal!)");
     }
 
-    char *module_name = strdup(source_tokens[current_token + 1]);
+    char *module_name = sstrdup(NULL, source_tokens[current_token + 1]);
     int last_name_token = current_token + 1;
     while (last_name_token + 2 < token_count &&
            source_tokens[last_name_token + 1][0] == '/') {
@@ -843,7 +843,7 @@ struct SL_Variable sl_word_to_var_converter(char *word) {
     break;
   case RETURN:
     v.type = RETURN;
-    v.vals = strdup(word);
+    v.vals = sstrdup(NULL, word);
     v.cache_index = -1;
 
     if (word[0] == '$') {
@@ -993,7 +993,7 @@ int sl_add_func(struct SL_Code *code, char *name,
                            code->total_size_f * sizeof(struct SL_Function));
   }
 
-  code->funcs[code->total_funcs].name = strdup(name);
+  code->funcs[code->total_funcs].name = sstrdup(NULL, name);
   code->funcs[code->total_funcs].hash = sl_hash_string(name);
   code->funcs[code->total_funcs].linked_function = 1;
   code->funcs[code->total_funcs].scope_lifetime = sl_get_scope(code);
@@ -1495,7 +1495,7 @@ void compile_sl_function_call(struct SL_Code *code, const char *name,
             vaargs_counter++;
             sl_expression_solver(code, tokens, types, &current_token, commapos);
             code->frame.vars[code->frame.total_vars].name =
-                strdup(function_name);
+                sstrdup(NULL, function_name);
             code->frame.vars[code->frame.total_vars].hash =
                 sl_hash_string(function_name);
             free(function_name);
@@ -1902,7 +1902,7 @@ void variable_parser(struct SL_Code *code_s, enum TokenTypes *types,
           frame_reserve(code_s, (size_t)code_s->frame.total_vars + 2);
           lidx = code_s->frame.total_vars++;
           memset(&code_s->frame.vars[lidx], 0, sizeof(struct SL_Variable));
-          code_s->frame.vars[lidx].name = strdup(var_name);
+          code_s->frame.vars[lidx].name = sstrdup(NULL, var_name);
           code_s->frame.vars[lidx].hash = hash;
         }
 
@@ -1927,7 +1927,7 @@ void variable_parser(struct SL_Code *code_s, enum TokenTypes *types,
         }
 
         memset(&code_s->vars[index], 0, sizeof(struct SL_Variable));
-        code_s->vars[index].name = strdup(var_name);
+        code_s->vars[index].name = sstrdup(NULL, var_name);
         code_s->vars[index].hash = hash;
         code_s->total_vars++;
       }
@@ -2984,7 +2984,7 @@ vm_call_native(struct SL_Code *code, uint32_t func_idx, uint32_t arg_count) {
         if (result.type == BYTES)
           result.vals = sl_bytes_copy(result.vals, result.length);
         else
-          result.vals = strdup(result.vals);
+          result.vals = sstrdup(NULL, result.vals);
         break;
       }
     }
@@ -3049,7 +3049,7 @@ static inline void vm_push_variable_value(struct SL_Code *code,
   slot->name = NULL;
   if ((source->type == STRING || source->type == RETURN) &&
       source->vals != NULL) {
-    slot->vals = strdup(source->vals);
+    slot->vals = sstrdup(NULL, source->vals);
   } else if (source->type == BYTES && source->vals != NULL) {
     slot->vals = sl_bytes_copy(source->vals, source->length);
   }
@@ -4341,7 +4341,7 @@ int sl_add_custom_expr(struct SL_Code *code, char *expr_start,
     code->custom_expr = srealloc(NULL, code->custom_expr,
                                  code->custom_expr_capacity * sizeof(char *));
   }
-  code->custom_expr[count] = strdup(expr_start);
+  code->custom_expr[count] = sstrdup(NULL, expr_start);
   code->custom_exprr[count] = custom_exprr;
   code->custom_expr_count++;
   return 1;
@@ -4369,7 +4369,7 @@ int sl_add_custom_keyword(struct SL_Code *code, char *keyword_name,
         srealloc(NULL, code->custom_keyword,
                  code->custom_keyword_capacity * sizeof(char *));
   }
-  code->custom_keyword[count] = strdup(keyword_name);
+  code->custom_keyword[count] = sstrdup(NULL, keyword_name);
   code->custom_keywordr[count] = custom_keywordr;
   code->custom_keyword_count++;
   return 1;
@@ -4397,7 +4397,7 @@ int sl_add_custom_splitter(struct SL_Code *code, char *splitter_name,
         srealloc(NULL, code->custom_splitter,
                  code->custom_splitter_capacity * sizeof(char *));
   }
-  code->custom_splitter[count] = strdup(splitter_name);
+  code->custom_splitter[count] = sstrdup(NULL, splitter_name);
   code->custom_splitterr[count] = custom_splitterr;
   code->custom_splitter_count++;
   return 1;
@@ -4520,7 +4520,7 @@ int sl_add_custom_token(struct SL_Code *code, char *token_name, int precedence,
   }
 
   index = code->custom_token_count;
-  code->custom_token[index] = strdup(token_name);
+  code->custom_token[index] = sstrdup(NULL, token_name);
   code->custom_token_precedence[index] = precedence;
   code->custom_tokenr[index] = custom_tokenr;
   code->custom_token_count++;
