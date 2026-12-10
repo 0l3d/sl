@@ -1926,7 +1926,18 @@ struct SL_Variable dyn_call_fn(struct SL_Code *code, struct SL_L_Function func,
 
   void *target_func = func_ptr_arg.valp;
   int vm_size = vm_size_arg.vali;
-  int expected_ret_type = ret_type_arg.vali;
+  struct SL_DynStruct *ret_s = NULL;
+  int expected_ret_type = 0;
+  if (ret_type_arg.type == POINTER && ret_type_arg.info == SL_DYN_STRUCT_VAL) {
+    ret_s = (struct SL_DynStruct *)ret_type_arg.valp;
+    if (!ret_s || !ret_s->aggr || !sl_dynstruct_ensure_buffer(ret_s)) {
+      return_var.type = ERROR;
+      return_var.vals = "Invalid return struct on dyn.call.";
+      return return_var;
+    }
+  } else {
+    expected_ret_type = ret_type_arg.vali;
+  }
 
   DCCallVM *vm = dcNewCallVM(vm_size);
   if (!vm) {
@@ -1937,6 +1948,8 @@ struct SL_Variable dyn_call_fn(struct SL_Code *code, struct SL_L_Function func,
 
   dcMode(vm, DC_CALL_C_DEFAULT);
   dcReset(vm);
+  if (ret_s)
+    dcBeginCallAggr(vm, ret_s->aggr);
   int arg_count = func.total_arguments - 3;
   int alloc_capacity = arg_count > 0 ? arg_count : 4;
   char **allocated_strings = smalloc(&return_var, alloc_capacity * sizeof(char *));
@@ -2045,7 +2058,12 @@ struct SL_Variable dyn_call_fn(struct SL_Code *code, struct SL_L_Function func,
     }
   }
 
-  switch (expected_ret_type) {
+  if (ret_s) {
+    dcCallAggr(vm, target_func, ret_s->aggr, ret_s->data);
+    return_var.type = POINTER;
+    return_var.valp = ret_s;
+    return_var.info = SL_DYN_STRUCT_VAL;
+  } else switch (expected_ret_type) {
   case INTEGER:
     return_var.type = INTEGER;
     return_var.vali = dcCallInt(vm, target_func);
