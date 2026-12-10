@@ -2318,6 +2318,7 @@ struct SL_Function sl_define_parser(struct SL_Code *code_s, char *tokens[],
     free(outer_frame);
   }
 
+  emit(code_s, OPCODE_PUSH_EMPTY);
   emit(code_s, OPCODE_RETURN);
 
   code_s->bytecode[skip_func_patch] = (uint32_t)code_s->bytecode_len;
@@ -3169,6 +3170,12 @@ break;
       break;
     }
 
+    case OPCODE_POP: {
+      struct SL_Variable unused = pop(code);
+      sl_free_variable(&unused);
+      break;
+    }
+
     case OPCODE_PUSH_EMPTY: {
       struct SL_Variable empty_value = {0};
       push(code, empty_value);
@@ -3872,6 +3879,8 @@ static const char *get_simple_opcode_name(uint32_t opcode) {
     return "RETURN";
   case OPCODE_PUSH_EMPTY:
     return "PUSH_EMPTY";
+  case OPCODE_POP:
+    return "POP";
   case OPCODE_SET_ASSIGNMENT:
     return "SET_ASSIGNMENT";
   case OPCODE_STORE_DYNAMIC_ADDED_VAR:
@@ -4215,8 +4224,15 @@ struct SL_Variable sl_init_sl_parser(struct SL_Code *code_s) {
       } else {
         end = sl_find_end_of_expr(code_s, code_s->code, code_s->types,
                                   current_token, code_s->token_count);
+        int stores_by_pipe =
+            end - 2 >= current_token && code_s->code[end - 1][0] == '$' &&
+            strcmp(code_s->code[end - 2], "|>") == 0;
         sl_expression_solver(code_s, code_s->code, code_s->types,
                              &current_token, end);
+        if (!stores_by_pipe &&
+            (code_s->scope_depth > 0 || global_loop_stack.depth > 0 ||
+             end < code_s->token_count))
+          emit(code_s, OPCODE_POP);
         current_token = end - 1;
       }
     } break;
