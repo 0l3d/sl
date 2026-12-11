@@ -192,6 +192,7 @@ static void pipe_token_handler(struct SL_Code *code, int first_token,
     if (sl_get_var(code, stage + 1) == NULL) {
       struct SL_Variable fresh = {0};
       fresh.name = stage + 1;
+      fresh.hash = sl_hash_string(fresh.name);
       sl_add_var(code, fresh);
     }
     sl_emit(code, OPCODE_STORE_VAR);
@@ -227,6 +228,74 @@ static void pipe_token_handler(struct SL_Code *code, int first_token,
         compile_pipe_arguments(code, stage_token + 1, closing_parenthesis);
 
   emit_pipe_call(code, stage_token, argument_count);
+}
+
+static int frame_function(struct SL_Code *code, size_t k) {
+  size_t ret = code->obj.call_stack[k];
+  if (ret < 3 || ret > code->bytecode_len)
+    return -1;
+  uint32_t op = code->bytecode[ret - 3];
+  uint32_t operand = code->bytecode[ret - 2];
+  if (op == OPCODE_FUNC_CALL)
+    return (int)operand;
+  if (op == OPCODE_CALL_DYNAMIC_LINKED_FUNC)
+    return sl_find_function_index(code, code->constant_pool[operand].vals);
+  return -1;
+}
+
+static int find_frame(struct SL_Code *code, size_t *base, size_t *end) {
+  for (size_t k = code->obj.call_stack_size; k-- > 0;) {
+    int f = frame_function(code, k);
+    if (f == -1)
+      continue;
+    int top = k + 1 == code->obj.call_stack_size;
+    *base = top ? code->current_frame_base
+                : code->obj.call_frames[k + 1].frame_base;
+    *end = top ? (size_t)code->frame.total_vars
+               : code->obj.call_frames[k + 1].saved_total_vars;
+    return f;
+  }
+  return -1;
+}
+
+static struct SL_Variable macro_error(char *message) {
+  struct SL_Variable error = {0};
+  error.type = ERROR;
+  error.vals = message;
+  return error;
+}
+
+static size_t va_start_slot(struct SL_Function *fn, size_t base) {
+  int fixed = fn->frame_size > fn->total_arguments ? fn->frame_size
+                                                   : fn->total_arguments;
+  return base + (size_t)fixed;
+}
+
+static struct SL_Variable va_count_fn(struct SL_Code *code,
+                                      struct SL_L_Function func,
+                                      struct SL_Function rfunc) {
+  size_t base, end;
+  int f = find_frame(code, &base, &end);
+  if (f == -1)
+    return macro_error("_va_count() outside of a function");
+  struct SL_Variable result = {0};
+  result.type = INTEGER;
+  result.vali = (long)(end - va_start_slot(&code->funcs[f], base));
+  return result;
+}
+
+static struct SL_Variable va_get_fn(struct SL_Code *code,
+                                    struct SL_L_Function func,
+                                    struct SL_Function rfunc) {
+  struct SL_Variable index = sl_get_argument(*code, func, 0);
+  size_t base, end;
+  int f = find_frame(code, &base, &end);
+  if (f == -1 || index.type != INTEGER)
+    return macro_error("Usage: _va_get(index) inside a function");
+  size_t start = va_start_slot(&code->funcs[f], base);
+  if (index.vali < 0 || (size_t)index.vali >= end - start)
+    return macro_error("_va_get() index out of range");
+  return sl_copy_variable(code->frame.vars[start + index.vali]);
 }
 
 static void register_language_extensions(struct SL_Code *sl_code) {
@@ -321,6 +390,8 @@ int main(int argc, char **argv) {
   sl_code.special_tokens = SPECIAL_TOKENS;
   register_language_extensions(&sl_code);
   sl_add_func(&sl_code, "not", builtin_not_fn);
+  sl_add_func(&sl_code, "_va_count", va_count_fn);
+  sl_add_func(&sl_code, "_va_get", va_get_fn);
   init_sl_stdlib(&sl_code, forwarded_argc, forwarded_argv);
 
   int exit_status = 0;

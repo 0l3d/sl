@@ -555,6 +555,11 @@ static char *sl_import_full_path(const char *base_dir, const char *name) {
   return full_path;
 }
 
+static int sl_is_slx_path(const char *path) {
+  size_t length = strlen(path);
+  return length > 4 && strcmp(path + length - 4, ".slx") == 0;
+}
+
 static int sl_expand_imports(char ***tokens, int token_count,
                              size_t malloc_size, char *special_tokens,
                              struct SL_ImportRegistry *registry,
@@ -613,6 +618,15 @@ static int sl_expand_imports(char ***tokens, int token_count,
     char *full_path = sl_import_full_path(base_dir, module_name);
     if (!sl_import_registry_has(registry, full_path)) {
       sl_import_registry_add(registry, full_path);
+
+      if (sl_is_slx_path(full_path)) {
+        sl_token_list_append(&expanded_tokens, &total_expanded,
+                             &expanded_capacity, sstrdup(NULL, "import"));
+        sl_token_list_append(&expanded_tokens, &total_expanded,
+                             &expanded_capacity, full_path);
+        free(module_name);
+        continue;
+      }
 
       char **module_tokens = NULL;
       int total_module_tokens = sl_lex_file(NULL, malloc_size, full_path,
@@ -1464,7 +1478,6 @@ void compile_sl_function_call(struct SL_Code *code, const char *name,
                         "Expected: close the function call with ')'.");
     if (tokens[current_token + 2][0] != ')') {
       current_token += 2;
-      int vaargs_counter = 0;
       lfunc.argument_indexes = scalloc(NULL, SL_INIT, sizeof(int));
       lfunc.starting_index = code->total_vars;
 
@@ -1479,28 +1492,11 @@ void compile_sl_function_call(struct SL_Code *code, const char *name,
           lfunc.argument_indexes[lfunc.total_arguments] = code->total_vars;
           sl_expression_solver(code, tokens, types, &current_token, commapos);
         } else {
-          if (function.total_arguments <= how_much_go && function.vaargs == 1) {
-            char *function_name = smalloc(NULL, SL_INIT);
-            snprintf(function_name, SL_INIT, "%s_VA_ARGUMENT_%d", function.name,
-                     vaargs_counter);
-            vaargs_counter++;
-            sl_expression_solver(code, tokens, types, &current_token, commapos);
-            code->frame.vars[code->frame.total_vars].name =
-                sstrdup(NULL, function_name);
-            code->frame.vars[code->frame.total_vars].hash =
-                sl_hash_string(function_name);
-            free(function_name);
-          } else {
-			if (how_much_go >= function.total_arguments)
-              sl_throw_an_error(*code, tokens, call_token, max_tokens,
-                                "TOO MANY ARGUMENTS!",
-                                "Expected: remove the extra arguments or declare '...'.");
-            sl_expression_solver(code, tokens, types, &current_token, commapos);
-            code->frame.vars[code->frame.total_vars].name = NULL;
-
-            code->frame.vars[code->frame.total_vars].hash =
-                function.arguments[how_much_go].hash;
-          }
+          if (how_much_go >= function.total_arguments && !function.vaargs)
+            sl_throw_an_error(*code, tokens, call_token, max_tokens,
+                              "TOO MANY ARGUMENTS!",
+                              "Expected: remove the extra arguments or declare '...'.");
+          sl_expression_solver(code, tokens, types, &current_token, commapos);
         }
         current_token = commapos + 1;
         how_much_go++;
@@ -4181,11 +4177,17 @@ struct SL_Variable sl_init_sl_parser(struct SL_Code *code_s) {
       break;
 
     case T_IMPORT: {
-      sl_throw_an_error(
-          *code_s, code_s->code, current_token, code_s->token_count,
-          "IMPORT WAS NOT RESOLVED!",
-          "Expected: tokens from sl_init_sl_lexer() or "
-          "sl_dostr_sl_process(), imports are embedded while lexing.");
+      if (current_token + 1 >= code_s->token_count ||
+          !sl_is_slx_path(code_s->code[current_token + 1]))
+        sl_throw_an_error(
+            *code_s, code_s->code, current_token, code_s->token_count,
+            "IMPORT WAS NOT RESOLVED!",
+            "Expected: tokens from sl_init_sl_lexer() or "
+            "sl_dostr_sl_process(), imports are embedded while lexing.");
+      int saved_token = code_s->emit_token;
+      code_s->emit_token = current_token;
+      sl_link_slx(code_s, code_s->code[++current_token]);
+      code_s->emit_token = saved_token;
     } break;
 
     case T_DEF: {
@@ -5536,4 +5538,139 @@ done:
   free(scratch);
   fclose(file);
   return status;
+}
+
+static int sl_operand_count(uint32_t opcode) {
+  switch (opcode) {
+  case OPCODE_FUNC_CALL:
+  case OPCODE_CALL_LINKED_FUNC:
+  case OPCODE_CALL_DYNAMIC_LINKED_FUNC:
+  case OPCODE_CALL_ADDRESS:
+  case OPCODE_LOAD_OUTER_LOCAL:
+  case OPCODE_STORE_OUTER_LOCAL:
+    return 2;
+  case OPCODE_JMP:
+  case OPCODE_IF_JUMP_FALSE:
+  case OPCODE_PUSH_POOL_CONST:
+  case OPCODE_LOAD_DYNAMIC_ADDED_VAR:
+  case OPCODE_LOAD_VAR:
+  case OPCODE_STORE_VAR:
+  case OPCODE_INC_VAR:
+  case OPCODE_DEC_VAR:
+  case OPCODE_LOAD_LOCAL_VAR:
+  case OPCODE_STORE_LOCAL_VAR:
+    return 1;
+  default:
+    return 0;
+  }
+}
+
+static uint32_t sl_link_index(uint32_t index, int total,
+                              const char *file_name) {
+  if (index >= (uint32_t)total) {
+    sl_x_report_corrupt_file(file_name);
+    exit(EXIT_FAILURE);
+  }
+  return index;
+}
+
+static void sl_link_bytecode(struct SL_Code *code, const struct SL_Code *module,
+                             const uint32_t *var_map, const uint32_t *func_map,
+                             uint32_t constant_base, const char *file_name) {
+  uint32_t base = (uint32_t)code->bytecode_len;
+  size_t pc = 0;
+
+  while (pc < module->bytecode_len) {
+    uint32_t opcode = module->bytecode[pc++];
+    int count = sl_operand_count(opcode);
+    if (pc + count > module->bytecode_len) {
+      sl_x_report_corrupt_file(file_name);
+      exit(EXIT_FAILURE);
+    }
+    uint32_t operand = count > 0 ? module->bytecode[pc] : 0;
+
+    switch (opcode) {
+    case OPCODE_JMP:
+    case OPCODE_IF_JUMP_FALSE:
+    case OPCODE_CALL_ADDRESS:
+      operand += base;
+      break;
+    case OPCODE_PUSH_POOL_CONST:
+    case OPCODE_LOAD_DYNAMIC_ADDED_VAR:
+    case OPCODE_CALL_DYNAMIC_LINKED_FUNC:
+      operand = constant_base + sl_link_index(operand, module->constant_pool_len,
+                                              file_name);
+      break;
+    case OPCODE_LOAD_VAR:
+    case OPCODE_STORE_VAR:
+    case OPCODE_INC_VAR:
+    case OPCODE_DEC_VAR:
+      operand =
+          var_map[sl_link_index(operand, module->total_vars, file_name)];
+      break;
+    case OPCODE_FUNC_CALL:
+    case OPCODE_CALL_LINKED_FUNC:
+      operand =
+          func_map[sl_link_index(operand, module->total_funcs, file_name)];
+      break;
+    }
+
+    emit(code, opcode);
+    if (count > 0)
+      emit(code, operand);
+    if (count > 1)
+      emit(code, module->bytecode[pc + 1]);
+    pc += count;
+  }
+}
+
+void sl_link_slx(struct SL_Code *code, const char *file_name) {
+  struct SL_Code module = sl_init_sl_process();
+  for (int i = 0; i < code->total_funcs; i++) {
+    if (code->funcs[i].linked_function == 1)
+      sl_add_raw_func(&module, &code->funcs[i]);
+  }
+  if (sl_load_slx(&module, file_name) != 0)
+    exit(EXIT_FAILURE);
+
+  uint32_t *func_map =
+      scalloc(NULL, module.total_funcs + 1, sizeof(uint32_t));
+  for (int i = 0; i < module.total_funcs; i++) {
+    struct SL_Function *function = &module.funcs[i];
+    int index = sl_find_function_index(code, function->name);
+    if (function->linked_function != 1) {
+      if (index != -1) {
+        fprintf(stderr, "Function \"%s\" in \"%s\" already exists\n",
+                function->name, file_name);
+        exit(EXIT_FAILURE);
+      }
+      function->entry_pc += (int)code->bytecode_len;
+      sl_add_raw_func(code, function);
+      index = sl_find_function_index(code, function->name);
+    }
+    func_map[i] = (uint32_t)index;
+  }
+
+  uint32_t *var_map = scalloc(NULL, module.total_vars + 1, sizeof(uint32_t));
+  for (int i = 0; i < module.total_vars; i++) {
+    if (sl_get_var(code, module.vars[i].name) == NULL)
+      sl_add_var(code, module.vars[i]);
+    var_map[i] = (uint32_t)(sl_get_var(code, module.vars[i].name) - code->vars);
+  }
+
+  uint32_t constant_base = (uint32_t)code->constant_pool_len;
+  for (int i = 0; i < module.constant_pool_len; i++) {
+    struct SL_Variable constant = sl_copy_variable(module.constant_pool[i]);
+    constant.token_pos = code->emit_token;
+    sl_add_constant(code, constant);
+  }
+
+  sl_link_bytecode(code, &module, var_map, func_map, constant_base, file_name);
+
+  free(func_map);
+  free(var_map);
+  SL_LoopStack saved_loop_stack = global_loop_stack;
+  global_loop_stack = (SL_LoopStack){0};
+  sl_close_sl_process(&module);
+  global_loop_stack = saved_loop_stack;
 }

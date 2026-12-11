@@ -288,6 +288,7 @@ void sl_emit_call_function(struct SL_Code *code, int function_index,
                            int argument_count);
 struct SL_Variable sl_call_function(struct SL_Code *code, int func_idx,
                                     struct SL_Variable *args, int arg_count);
+void sl_link_slx(struct SL_Code *code, const char *file_name);
 /* COMPILER TOOLKIT */
 
 /* PARSING FUNCTIONS */
