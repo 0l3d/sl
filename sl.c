@@ -426,6 +426,8 @@ static int sl_lex_file(struct SL_Code *code, size_t malloc_size,
   code_string = smalloc(NULL, total_allocations);
   code_string[0] = '\0';
 
+  size_t len = strlen(code_string);
+
   while (fgets(buf, sizeof(buf), code_file)) {
     char *character_pos = NULL;
     char *p = strchr(buf, '\n');
@@ -457,7 +459,11 @@ static int sl_lex_file(struct SL_Code *code, size_t malloc_size,
     if (character_pos != NULL)
       index = character_pos - buf;
 
-    size_t len = strlen(code_string);
+    if (len > SIZE_MAX - index - 2) {
+        free(code_string);
+        fclose(code_file);
+        return -1;
+    }
     if (len + index + 2 > total_allocations) {
       total_allocations += malloc_size;
       code_string = srealloc(NULL, code_string, total_allocations);
@@ -466,6 +472,7 @@ static int sl_lex_file(struct SL_Code *code, size_t malloc_size,
     memcpy(code_string + len, buf, index);
     code_string[len + index] = ' ';
     code_string[len + index + 1] = '\0';
+    len = strlen(code_string);
   }
   fclose(code_file);
 
@@ -738,7 +745,7 @@ char *sl_string_getter(char *word) {
     return NULL;
 
   size_t size = strlen(word);
-  int quote_len = string_quote_length(word, size);
+  size_t quote_len = (size_t)string_quote_length(word, size);
 
   if (quote_len == 0) {
     return sl_bytes_copy(word, size + 1);
