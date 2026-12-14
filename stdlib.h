@@ -1256,7 +1256,7 @@ struct SL_Variable dyn_set_field_fn(struct SL_Code *code,
     case STRING: {
       if (offset + (int)sizeof(char *) > (int)s->size)
         goto set_oob;
-      char *v = value.vals ? strdup(value.vals) : NULL;
+      char *v = value.vals ? sstrdup(NULL, value.vals) : NULL;
       memcpy(dst, &v, sizeof(char *));
       break;
     }
@@ -1500,7 +1500,7 @@ struct SL_Variable dyn_set_ptr_field_fn(struct SL_Code *code,
     }
 
     case STRING: {
-      char *v = value.vals ? strdup(value.vals) : NULL;
+      char *v = value.vals ? sstrdup(NULL, value.vals) : NULL;
       memcpy(dst, &v, sizeof(char *));
       break;
     }
@@ -2493,9 +2493,9 @@ struct SL_Variable file_read_to_str_fn(struct SL_Code *code,
   fclose(file_open);
 
   return_var.type = STRING;
-  return_var.vals = strdup(buffer);
-  free(buffer);
   free(file_name);
+  return_var.vals = sstrdup(NULL, buffer);
+  free(buffer);
   return return_var;
 }
 
@@ -2618,7 +2618,7 @@ struct SL_Variable file_write_from_str_fn(struct SL_Code *code,
   fclose(file_open);
 
   return_var.type = STRING;
-  return_var.vals = strdup(second_arg.vals);
+  return_var.vals = sstrdup(NULL, second_arg.vals);
   free(file_name);
   return return_var;
 }
@@ -2668,7 +2668,7 @@ struct SL_Variable file_append_from_str_fn(struct SL_Code *code,
   fclose(file_open);
 
   return_var.type = STRING;
-  return_var.vals = strdup(second_arg.vals);
+  return_var.vals = sstrdup(NULL, second_arg.vals);
   free(file_name);
   return return_var;
 }
@@ -2975,7 +2975,7 @@ struct SL_Variable time_string_fn(struct SL_Code *code,
   strftime(buffer, sizeof(buffer), format, tm_info);
 
   return_var.type = STRING;
-  return_var.vals = strdup(buffer);
+  return_var.vals = sstrdup(NULL, buffer);
   return return_var;
 }
 
@@ -4385,7 +4385,7 @@ struct SL_Variable string_replace_fn(struct SL_Code *code,
 
   if (sub_len == 0) {
     return_var.type = STRING;
-    return_var.vals = strdup(str);
+    return_var.vals = sstrdup(NULL, str);
 
     free(str);
     free(sub);
@@ -5079,7 +5079,7 @@ struct SL_Variable sys_get_arg_fn(struct SL_Code *code,
   struct SL_Variable return_var = {0};
   if (first_arg.type == INTEGER && first_arg.vali < argcN) {
     return_var.type = STRING;
-    return_var.vals = strdup(arguments[first_arg.vali]);
+    return_var.vals = sstrdup(NULL, arguments[first_arg.vali]);
   } else {
     return_var.type = ERROR;
     return_var.vals = "Argument not found!";
@@ -5111,7 +5111,7 @@ struct SL_Variable sys_get_env_fn(struct SL_Code *code,
 
   if (env_val == NULL) {
     return_var.type = STRING;
-    return_var.vals = strdup("");
+    return_var.vals = sstrdup(NULL, "");
   } else {
     return_var.type = STRING;
     return_var.vals = sl_quote_string(env_val);
@@ -5159,7 +5159,7 @@ struct SL_Variable sys_set_env_fn(struct SL_Code *code,
   }
 
   return_var.type = STRING;
-  return_var.vals = strdup("");
+  return_var.vals = sstrdup(NULL, "");
   return return_var;
 }
 
@@ -5253,7 +5253,7 @@ struct SL_Variable sys_popen_fn(struct SL_Code *code, struct SL_L_Function func,
   free(command);
 
   return_var.type = STRING;
-  return_var.vals = strdup(buffer);
+  return_var.vals = sstrdup(NULL, buffer);
   free(buffer);
 
   return return_var;
@@ -6162,7 +6162,7 @@ struct SL_Variable db_to_lists_fn(struct SL_Code *code,
         tok[tok_len] = '\0';
         struct SL_Variable item = {0};
         item.type = STRING;
-        item.vals = strdup(tok);
+        item.vals = sstrdup(NULL, tok);
         list_push(&LISTS[current_list_idx], item);
       }
       if (current_list_idx != -1) {
@@ -6183,7 +6183,7 @@ struct SL_Variable db_to_lists_fn(struct SL_Code *code,
       } else {
         struct SL_Variable item = {0};
         item.type = STRING;
-        item.vals = strdup(tok);
+        item.vals = sstrdup(NULL, tok);
         list_push(&LISTS[current_list_idx], item);
       }
       tok_len = 0;
@@ -6204,7 +6204,7 @@ struct SL_Variable db_to_lists_fn(struct SL_Code *code,
     tok[tok_len] = '\0';
     struct SL_Variable item = {0};
     item.type = STRING;
-    item.vals = strdup(tok);
+    item.vals = sstrdup(NULL, tok);
     list_push(&LISTS[current_list_idx], item);
 
     struct SL_Variable list_ref = {0};
@@ -6438,7 +6438,7 @@ struct SL_Variable collections_create_collection_fn(struct SL_Code *code,
       calloc(SL_INIT, sizeof(struct SL_Function));
 
   char *raw_name = sl_string_getter(name_item.vals);
-  collections.collections[index].name = strdup(raw_name);
+  collections.collections[index].name = sstrdup(NULL, raw_name);
   for (int i = 1; i < func.total_arguments; i++) {
     struct SL_Variable item = sl_get_argument(*code, func, i);
     if (item.type != STRING) {
@@ -6452,16 +6452,16 @@ struct SL_Variable collections_create_collection_fn(struct SL_Code *code,
       raw_str = raw_str + 2; /* v:name + 2 = name */
       collections.collections[index]
           .attrs[collections.collections[index].total_attrs++] =
-          strdup(raw_str);
+          sstrdup(NULL, raw_str);
     } else if (raw_str[0] == 'f' && raw_str[1] == ':') {
       raw_str = raw_str + 2; /* f:name:link + 2 = name:link */
       char *token = strtok(raw_str, ":");
       char *actual_name = NULL;
       char *link_name = NULL;
-      actual_name = strdup(token);
+      actual_name = sstrdup(NULL, token);
       token = strtok(NULL, ":");
       if (token != NULL)
-        link_name = strdup(token);
+        link_name = sstrdup(NULL, token);
       else
         link_name = actual_name;
 
@@ -6474,7 +6474,7 @@ struct SL_Variable collections_create_collection_fn(struct SL_Code *code,
       }
       struct SL_Function link_func = sl_copy_function(*link_func_p);
       free(link_func.name);
-      link_func.name = strdup(link_name);
+      link_func.name = sstrdup(NULL, link_name);
       link_func.hash = sl_hash_string(link_name);
       collections.collections[index]
           .functions[collections.collections[index].total_funcs++] = link_func;
@@ -6643,7 +6643,7 @@ struct SL_Variable net_recv_generic_fn(struct SL_Code *code,
 
   return_var.type = STRING;
   buffer[read_size] = '\0';
-  return_var.vals = strdup(buffer);
+  return_var.vals = sstrdup(NULL, buffer);
   free(buffer);
   return return_var;
 }
@@ -7170,7 +7170,7 @@ struct SL_Variable net_resolve_win_fn(struct SL_Code *code,
   struct in_addr **addr_list = (struct in_addr **)he->h_addr_list;
 
   return_var.type = STRING;
-  return_var.vals = strdup(inet_ntoa(*addr_list[0]));
+  return_var.vals = sstrdup(NULL, inet_ntoa(*addr_list[0]));
   return return_var;
 }
 
@@ -7530,7 +7530,7 @@ struct SL_Variable net_resolve_posix_fn(struct SL_Code *code,
   struct in_addr **addr_list = (struct in_addr **)he->h_addr_list;
 
   return_var.type = STRING;
-  return_var.vals = strdup(inet_ntoa(*addr_list[0]));
+  return_var.vals = sstrdup(NULL, inet_ntoa(*addr_list[0]));
   return return_var;
 }
 
@@ -11905,7 +11905,7 @@ void init_sl_stdlib(struct SL_Code *sl_code, int argc, char **argv) {
   srand(time(NULL));
   arguments = smalloc(NULL, argc * sizeof(char *));
   for (int i = 0; i < argc; i++) {
-    arguments[i] = strdup(argv[i]);
+    arguments[i] = sstrdup(NULL, argv[i]);
   }
   argcN = argc;
   use_code = sl_code;
