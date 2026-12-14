@@ -4426,7 +4426,7 @@ struct SL_Variable string_replace_fn(struct SL_Code *code,
     current = tmp + sub_len;
   }
 
-  strcpy(dest, current);
+  snprintf(dest, result_len, "%s", current);
 
   return_var.type = STRING;
   return_var.vals = sl_quote_string(result);
@@ -6079,7 +6079,8 @@ struct SL_Variable db_from_lists_fn(struct SL_Code *code,
 			return return_var;
       }
       body[body_len++] = '/';
-      strcpy(body + body_len, item_str);
+
+      snprintf(body + body_len, is_len + 1, "%s", item_str);
       body_len += is_len;
     }
 
@@ -6249,8 +6250,13 @@ struct SL_Variable collections_new_collection_fn(struct SL_Code *code,
   }
   for (int i = 0; i < collections.collections[collec_index].total_attrs; i++) {
     char *raw_attr = collections.collections[collec_index].attrs[i];
-    int assigned_var_len = strlen(assigned_var);
+    size_t assigned_var_len = strlen(assigned_var);
     int attr_len = strlen(raw_attr);
+    if (UINT64MAX - assigned_var_len < attr_len) {
+      return_var.type = ERROR;
+      return_var.vals = "Overflowof total_len in collections_new_collection_fn()";
+      return return_var;
+    }
     size_t total_len = assigned_var_len + attr_len;
     char *full_attr_name = smalloc(&return_var, total_len + 2);
     if (return_var.type == ERROR) {
