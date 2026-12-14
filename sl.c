@@ -480,16 +480,15 @@ static int sl_lex_file(struct SL_Code *code, size_t malloc_size,
       code_string = srealloc(NULL, code_string, new_size);
       total_allocations = new_size;
     }
-
     memcpy(code_string + len, buf, index);
-    code_string[len + index] = ' ';
-    code_string[len + index + 1] = '\0';
-    len = strlen(code_string);
+    len += index;
+    code_string[len++] = ' ';
+    code_string[len] = '\0';
   }
   fclose(code_file);
 
   char **code_array = smalloc(NULL, 1024 * sizeof(char *));
-  int count = sl_raw_lexer(code_string, &code_array, strlen(code_string),
+  int count = sl_raw_lexer(code_string, &code_array, len,
                            special_tokens, 1024);
 
   free(code_string);

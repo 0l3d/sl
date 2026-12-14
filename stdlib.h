@@ -2724,14 +2724,11 @@ struct SL_Variable file_read_fn(struct SL_Code *code, struct SL_L_Function func,
   char *buffer = NULL;
 
   if (size != 0) {
-    buffer = malloc(size);
+    buffer = smalloc(return_var, size);
 
-    if (buffer == NULL) {
+    if (return_var.type == ERROR) {
       fclose(file_open);
       free(file_name);
-
-      return_var.type = ERROR;
-      return_var.vals = "Could not allocate file buffer.";
       return return_var;
     }
 
@@ -5220,13 +5217,11 @@ struct SL_Variable sys_popen_fn(struct SL_Code *code, struct SL_L_Function func,
     if (length + 1 >= capacity) {
       capacity *= 2;
 
-      char *tmp = realloc(buffer, capacity);
-      if (!tmp) {
+      char *tmp = srealloc(return_var, buffer, capacity);
+      if (return_var.type == ERROR) {
         free(buffer);
         pclose(cmd_out);
         free(command);
-        return_var.vals = "realloc failed to allocate memory.";
-        return_var.type = ERROR;
       }
 
       buffer = tmp;
@@ -6427,9 +6422,9 @@ struct SL_Variable collections_create_collection_fn(struct SL_Code *code,
 
   int index = collections.size;
   struct SL_Variable name_item = sl_get_argument(*code, func, 0);
-  collections.collections[index].attrs = calloc(SL_INIT, sizeof(char *));
+  collections.collections[index].attrs = scalloc(NULL, SL_INIT, sizeof(char *));
   collections.collections[index].functions =
-      calloc(SL_INIT, sizeof(struct SL_Function));
+      scalloc(NULL, SL_INIT, sizeof(struct SL_Function));
 
   char *raw_name = sl_string_getter(name_item.vals);
   collections.collections[index].name = sstrdup(NULL, raw_name);
@@ -10711,7 +10706,7 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
       if (used_collections == 1)
         break;
       used_collections = 1;
-      collections.collections = calloc(SL_INIT, sizeof(struct SL_Collection));
+      collections.collections = scalloc(NULL, SL_INIT, sizeof(struct SL_Collection));
       collections.size = 0;
       collections.capacity = SL_INIT;
 
@@ -10955,7 +10950,7 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
         break;
       used_net = 1;
       fd_list_capacity = SL_INIT;
-      fd_list = calloc(fd_list_capacity, sizeof(struct SL_FD_List));
+      fd_list = scalloc(NULL, fd_list_capacity, sizeof(struct SL_FD_List));
       fd_list_size = 0;
       /* FIXEDS */
 #ifdef AF_UNSPEC
@@ -11708,7 +11703,7 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
       if (used_list == 1)
         break;
       used_list = 1;
-      LISTS = calloc(SL_INIT, sizeof(struct SL_List));
+      LISTS = scalloc(NULL, SL_INIT, sizeof(struct SL_List));
       sl_add_func(code, "List.new", List_new_fn);
       sl_add_func(code, "List.push", List_push_fn);
       sl_add_func(code, "List.pop", List_pop_fn);
