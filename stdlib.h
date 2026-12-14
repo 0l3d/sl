@@ -2724,7 +2724,7 @@ struct SL_Variable file_read_fn(struct SL_Code *code, struct SL_L_Function func,
   char *buffer = NULL;
 
   if (size != 0) {
-    buffer = smalloc(return_var, size);
+    buffer = smalloc(&return_var, size);
 
     if (return_var.type == ERROR) {
       fclose(file_open);
@@ -5217,7 +5217,7 @@ struct SL_Variable sys_popen_fn(struct SL_Code *code, struct SL_L_Function func,
     if (length + 1 >= capacity) {
       capacity *= 2;
 
-      char *tmp = srealloc(return_var, buffer, capacity);
+      char *tmp = srealloc(&return_var, buffer, capacity);
       if (return_var.type == ERROR) {
         free(buffer);
         pclose(cmd_out);
