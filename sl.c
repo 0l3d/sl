@@ -459,14 +459,26 @@ static int sl_lex_file(struct SL_Code *code, size_t malloc_size,
     if (character_pos != NULL)
       index = character_pos - buf;
 
-    if (len > SIZE_MAX - index - 2) {
-        free(code_string);
-        fclose(code_file);
-        return -1;
+    if (index > SIZE_MAX - 2 || len > SIZE_MAX - index - 2) {
+      free(code_string);
+      fclose(code_file);
+      return -1;
     }
-    if (len + index + 2 > total_allocations) {
-      total_allocations += malloc_size;
-      code_string = srealloc(NULL, code_string, total_allocations);
+
+    size_t required = len + index + 2;
+
+    if (required > total_allocations) {
+      size_t new_size = total_allocations;
+      while (new_size < required) {
+        if (new_size > SIZE_MAX - malloc_size) {
+          new_size = required;
+          break;
+        }
+        new_size += malloc_size;
+      }
+
+      code_string = srealloc(NULL, code_string, new_size);
+      total_allocations = new_size;
     }
 
     memcpy(code_string + len, buf, index);
