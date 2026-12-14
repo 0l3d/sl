@@ -6252,7 +6252,7 @@ struct SL_Variable collections_new_collection_fn(struct SL_Code *code,
     char *raw_attr = collections.collections[collec_index].attrs[i];
     size_t assigned_var_len = strlen(assigned_var);
     size_t attr_len = strlen(raw_attr);
-    if (UINT64MAX - assigned_var_len < attr_len) {
+    if (SIZE_MAX - assigned_var_len < attr_len) {
       return_var.type = ERROR;
       return_var.vals = "Overflow of total_len in collections_new_collection_fn()";
       return return_var;
