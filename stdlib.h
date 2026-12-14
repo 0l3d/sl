@@ -198,7 +198,7 @@ static char *sl_base64_encode(const unsigned char *data, size_t input_length) {
   static const char encoding_table[] =
       "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   size_t output_length = 4 * ((input_length + 2) / 3);
-  char *encoded_data = (char *)malloc(output_length + 1);
+  char *encoded_data = (char *)smalloc(NULL, output_length + 1);
   if (!encoded_data)
     return NULL;
 
@@ -328,11 +328,7 @@ int sl_add_fixed_bool(struct SL_Code *code, char *name, int value) {
 int create_new_list(int capacity, int fixed) {
   if (LISTS == NULL) {
     LISTS_capacity = SL_INIT;
-    LISTS = calloc(LISTS_capacity, sizeof(struct SL_List));
-
-    if (LISTS == NULL) {
-      return -1;
-    }
+    LISTS = scalloc(NULL, LISTS_capacity, sizeof(struct SL_List));
   }
 
   if (LISTS_count >= LISTS_capacity) {
@@ -354,11 +350,7 @@ int create_new_list(int capacity, int fixed) {
       real_count = i;
   }
 
-  LISTS[real_count].vars = calloc((size_t)capacity, sizeof(struct SL_Variable));
-
-  if (LISTS[real_count].vars == NULL) {
-    return -1;
-  }
+  LISTS[real_count].vars = scalloc(NULL, (size_t)capacity, sizeof(struct SL_Variable));
 
   LISTS[real_count].capacity = capacity;
   LISTS[real_count].current = 0;
@@ -2466,7 +2458,7 @@ struct SL_Variable file_read_to_str_fn(struct SL_Code *code,
 
   rewind(file_open);
 
-  char *buffer = malloc((size_t)size + 1);
+  char *buffer = smalloc(NULL, (size_t)size + 1);
 
   if (buffer == NULL) {
     fclose(file_open);
@@ -4410,16 +4402,12 @@ struct SL_Variable string_replace_fn(struct SL_Code *code,
     result_len = str_len - count * (sub_len - replace_len) + 1;
   }
 
-  char *result = malloc(result_len);
+  char *result = smalloc(&return_var, result_len);
 
-  if (result == NULL) {
-    return_var.type = ERROR;
-    return_var.vals = "Memory allocation failed.";
-
+  if (return_var.type == ERROR) {
     free(str);
     free(sub);
     free(replace);
-
     return return_var;
   }
 
