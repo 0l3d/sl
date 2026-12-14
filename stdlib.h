@@ -6225,7 +6225,7 @@ struct SL_Variable collections_new_collection_fn(struct SL_Code *code,
   struct SL_Variable return_var = {0};
 
   int collec_index = 0;
-  int len = strlen(rfunc.name);
+  size_t len = strlen(rfunc.name);
   for (int i = 0; i < collections.size; i++) {
     if (strncmp(collections.collections[i].name, rfunc.name, len - 4) == 0) {
       collec_index = i;
@@ -6251,10 +6251,10 @@ struct SL_Variable collections_new_collection_fn(struct SL_Code *code,
   for (int i = 0; i < collections.collections[collec_index].total_attrs; i++) {
     char *raw_attr = collections.collections[collec_index].attrs[i];
     size_t assigned_var_len = strlen(assigned_var);
-    int attr_len = strlen(raw_attr);
+    size_t attr_len = strlen(raw_attr);
     if (UINT64MAX - assigned_var_len < attr_len) {
       return_var.type = ERROR;
-      return_var.vals = "Overflowof total_len in collections_new_collection_fn()";
+      return_var.vals = "Overflow of total_len in collections_new_collection_fn()";
       return return_var;
     }
     size_t total_len = assigned_var_len + attr_len;
