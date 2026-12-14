@@ -198,7 +198,7 @@ static char *sl_base64_encode(const unsigned char *data, size_t input_length) {
   static const char encoding_table[] =
       "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   size_t output_length = 4 * ((input_length + 2) / 3);
-  char *encoded_data = (char *)malloc(output_length + 1);
+  char *encoded_data = (char *)smalloc(NULL, output_length + 1);
   if (!encoded_data)
     return NULL;
 
@@ -328,11 +328,7 @@ int sl_add_fixed_bool(struct SL_Code *code, char *name, int value) {
 int create_new_list(int capacity, int fixed) {
   if (LISTS == NULL) {
     LISTS_capacity = SL_INIT;
-    LISTS = calloc(LISTS_capacity, sizeof(struct SL_List));
-
-    if (LISTS == NULL) {
-      return -1;
-    }
+    LISTS = scalloc(NULL, LISTS_capacity, sizeof(struct SL_List));
   }
 
   if (LISTS_count >= LISTS_capacity) {
@@ -354,11 +350,7 @@ int create_new_list(int capacity, int fixed) {
       real_count = i;
   }
 
-  LISTS[real_count].vars = calloc((size_t)capacity, sizeof(struct SL_Variable));
-
-  if (LISTS[real_count].vars == NULL) {
-    return -1;
-  }
+  LISTS[real_count].vars = scalloc(NULL, (size_t)capacity, sizeof(struct SL_Variable));
 
   LISTS[real_count].capacity = capacity;
   LISTS[real_count].current = 0;
@@ -1256,7 +1248,7 @@ struct SL_Variable dyn_set_field_fn(struct SL_Code *code,
     case STRING: {
       if (offset + (int)sizeof(char *) > (int)s->size)
         goto set_oob;
-      char *v = value.vals ? strdup(value.vals) : NULL;
+      char *v = value.vals ? sstrdup(NULL, value.vals) : NULL;
       memcpy(dst, &v, sizeof(char *));
       break;
     }
@@ -1500,7 +1492,7 @@ struct SL_Variable dyn_set_ptr_field_fn(struct SL_Code *code,
     }
 
     case STRING: {
-      char *v = value.vals ? strdup(value.vals) : NULL;
+      char *v = value.vals ? sstrdup(NULL, value.vals) : NULL;
       memcpy(dst, &v, sizeof(char *));
       break;
     }
@@ -2466,7 +2458,7 @@ struct SL_Variable file_read_to_str_fn(struct SL_Code *code,
 
   rewind(file_open);
 
-  char *buffer = malloc((size_t)size + 1);
+  char *buffer = smalloc(NULL, (size_t)size + 1);
 
   if (buffer == NULL) {
     fclose(file_open);
@@ -2493,9 +2485,9 @@ struct SL_Variable file_read_to_str_fn(struct SL_Code *code,
   fclose(file_open);
 
   return_var.type = STRING;
-  return_var.vals = strdup(buffer);
-  free(buffer);
   free(file_name);
+  return_var.vals = sstrdup(NULL, buffer);
+  free(buffer);
   return return_var;
 }
 
@@ -2618,7 +2610,7 @@ struct SL_Variable file_write_from_str_fn(struct SL_Code *code,
   fclose(file_open);
 
   return_var.type = STRING;
-  return_var.vals = strdup(second_arg.vals);
+  return_var.vals = sstrdup(NULL, second_arg.vals);
   free(file_name);
   return return_var;
 }
@@ -2668,7 +2660,7 @@ struct SL_Variable file_append_from_str_fn(struct SL_Code *code,
   fclose(file_open);
 
   return_var.type = STRING;
-  return_var.vals = strdup(second_arg.vals);
+  return_var.vals = sstrdup(NULL, second_arg.vals);
   free(file_name);
   return return_var;
 }
@@ -2732,14 +2724,11 @@ struct SL_Variable file_read_fn(struct SL_Code *code, struct SL_L_Function func,
   char *buffer = NULL;
 
   if (size != 0) {
-    buffer = malloc(size);
+    buffer = smalloc(return_var, size);
 
-    if (buffer == NULL) {
+    if (return_var.type == ERROR) {
       fclose(file_open);
       free(file_name);
-
-      return_var.type = ERROR;
-      return_var.vals = "Could not allocate file buffer.";
       return return_var;
     }
 
@@ -2975,7 +2964,7 @@ struct SL_Variable time_string_fn(struct SL_Code *code,
   strftime(buffer, sizeof(buffer), format, tm_info);
 
   return_var.type = STRING;
-  return_var.vals = strdup(buffer);
+  return_var.vals = sstrdup(NULL, buffer);
   return return_var;
 }
 
@@ -4385,7 +4374,7 @@ struct SL_Variable string_replace_fn(struct SL_Code *code,
 
   if (sub_len == 0) {
     return_var.type = STRING;
-    return_var.vals = strdup(str);
+    return_var.vals = sstrdup(NULL, str);
 
     free(str);
     free(sub);
@@ -4410,16 +4399,12 @@ struct SL_Variable string_replace_fn(struct SL_Code *code,
     result_len = str_len - count * (sub_len - replace_len) + 1;
   }
 
-  char *result = malloc(result_len);
+  char *result = smalloc(&return_var, result_len);
 
-  if (result == NULL) {
-    return_var.type = ERROR;
-    return_var.vals = "Memory allocation failed.";
-
+  if (return_var.type == ERROR) {
     free(str);
     free(sub);
     free(replace);
-
     return return_var;
   }
 
@@ -4438,7 +4423,7 @@ struct SL_Variable string_replace_fn(struct SL_Code *code,
     current = tmp + sub_len;
   }
 
-  strcpy(dest, current);
+  snprintf(dest, result_len, "%s", current);
 
   return_var.type = STRING;
   return_var.vals = sl_quote_string(result);
@@ -5079,7 +5064,7 @@ struct SL_Variable sys_get_arg_fn(struct SL_Code *code,
   struct SL_Variable return_var = {0};
   if (first_arg.type == INTEGER && first_arg.vali < argcN) {
     return_var.type = STRING;
-    return_var.vals = strdup(arguments[first_arg.vali]);
+    return_var.vals = sstrdup(NULL, arguments[first_arg.vali]);
   } else {
     return_var.type = ERROR;
     return_var.vals = "Argument not found!";
@@ -5111,7 +5096,7 @@ struct SL_Variable sys_get_env_fn(struct SL_Code *code,
 
   if (env_val == NULL) {
     return_var.type = STRING;
-    return_var.vals = strdup("");
+    return_var.vals = sstrdup(NULL, "");
   } else {
     return_var.type = STRING;
     return_var.vals = sl_quote_string(env_val);
@@ -5159,7 +5144,7 @@ struct SL_Variable sys_set_env_fn(struct SL_Code *code,
   }
 
   return_var.type = STRING;
-  return_var.vals = strdup("");
+  return_var.vals = sstrdup(NULL, "");
   return return_var;
 }
 
@@ -5232,13 +5217,11 @@ struct SL_Variable sys_popen_fn(struct SL_Code *code, struct SL_L_Function func,
     if (length + 1 >= capacity) {
       capacity *= 2;
 
-      char *tmp = realloc(buffer, capacity);
-      if (!tmp) {
+      char *tmp = srealloc(return_var, buffer, capacity);
+      if (return_var.type == ERROR) {
         free(buffer);
         pclose(cmd_out);
         free(command);
-        return_var.vals = "realloc failed to allocate memory.";
-        return_var.type = ERROR;
       }
 
       buffer = tmp;
@@ -5253,7 +5236,7 @@ struct SL_Variable sys_popen_fn(struct SL_Code *code, struct SL_L_Function func,
   free(command);
 
   return_var.type = STRING;
-  return_var.vals = strdup(buffer);
+  return_var.vals = sstrdup(NULL, buffer);
   free(buffer);
 
   return return_var;
@@ -6091,7 +6074,8 @@ struct SL_Variable db_from_lists_fn(struct SL_Code *code,
 			return return_var;
       }
       body[body_len++] = '/';
-      strcpy(body + body_len, item_str);
+
+      snprintf(body + body_len, is_len + 1, "%s", item_str);
       body_len += is_len;
     }
 
@@ -6162,7 +6146,7 @@ struct SL_Variable db_to_lists_fn(struct SL_Code *code,
         tok[tok_len] = '\0';
         struct SL_Variable item = {0};
         item.type = STRING;
-        item.vals = strdup(tok);
+        item.vals = sstrdup(NULL, tok);
         list_push(&LISTS[current_list_idx], item);
       }
       if (current_list_idx != -1) {
@@ -6183,7 +6167,7 @@ struct SL_Variable db_to_lists_fn(struct SL_Code *code,
       } else {
         struct SL_Variable item = {0};
         item.type = STRING;
-        item.vals = strdup(tok);
+        item.vals = sstrdup(NULL, tok);
         list_push(&LISTS[current_list_idx], item);
       }
       tok_len = 0;
@@ -6204,7 +6188,7 @@ struct SL_Variable db_to_lists_fn(struct SL_Code *code,
     tok[tok_len] = '\0';
     struct SL_Variable item = {0};
     item.type = STRING;
-    item.vals = strdup(tok);
+    item.vals = sstrdup(NULL, tok);
     list_push(&LISTS[current_list_idx], item);
 
     struct SL_Variable list_ref = {0};
@@ -6236,7 +6220,7 @@ struct SL_Variable collections_new_collection_fn(struct SL_Code *code,
   struct SL_Variable return_var = {0};
 
   int collec_index = 0;
-  int len = strlen(rfunc.name);
+  size_t len = strlen(rfunc.name);
   for (int i = 0; i < collections.size; i++) {
     if (strncmp(collections.collections[i].name, rfunc.name, len - 4) == 0) {
       collec_index = i;
@@ -6261,8 +6245,13 @@ struct SL_Variable collections_new_collection_fn(struct SL_Code *code,
   }
   for (int i = 0; i < collections.collections[collec_index].total_attrs; i++) {
     char *raw_attr = collections.collections[collec_index].attrs[i];
-    int assigned_var_len = strlen(assigned_var);
-    int attr_len = strlen(raw_attr);
+    size_t assigned_var_len = strlen(assigned_var);
+    size_t attr_len = strlen(raw_attr);
+    if (SIZE_MAX - assigned_var_len < attr_len) {
+      return_var.type = ERROR;
+      return_var.vals = "Overflow of total_len in collections_new_collection_fn()";
+      return return_var;
+    }
     size_t total_len = assigned_var_len + attr_len;
     char *full_attr_name = smalloc(&return_var, total_len + 2);
     if (return_var.type == ERROR) {
@@ -6433,12 +6422,12 @@ struct SL_Variable collections_create_collection_fn(struct SL_Code *code,
 
   int index = collections.size;
   struct SL_Variable name_item = sl_get_argument(*code, func, 0);
-  collections.collections[index].attrs = calloc(SL_INIT, sizeof(char *));
+  collections.collections[index].attrs = scalloc(NULL, SL_INIT, sizeof(char *));
   collections.collections[index].functions =
-      calloc(SL_INIT, sizeof(struct SL_Function));
+      scalloc(NULL, SL_INIT, sizeof(struct SL_Function));
 
   char *raw_name = sl_string_getter(name_item.vals);
-  collections.collections[index].name = strdup(raw_name);
+  collections.collections[index].name = sstrdup(NULL, raw_name);
   for (int i = 1; i < func.total_arguments; i++) {
     struct SL_Variable item = sl_get_argument(*code, func, i);
     if (item.type != STRING) {
@@ -6452,16 +6441,16 @@ struct SL_Variable collections_create_collection_fn(struct SL_Code *code,
       raw_str = raw_str + 2; /* v:name + 2 = name */
       collections.collections[index]
           .attrs[collections.collections[index].total_attrs++] =
-          strdup(raw_str);
+          sstrdup(NULL, raw_str);
     } else if (raw_str[0] == 'f' && raw_str[1] == ':') {
       raw_str = raw_str + 2; /* f:name:link + 2 = name:link */
       char *token = strtok(raw_str, ":");
       char *actual_name = NULL;
       char *link_name = NULL;
-      actual_name = strdup(token);
+      actual_name = sstrdup(NULL, token);
       token = strtok(NULL, ":");
       if (token != NULL)
-        link_name = strdup(token);
+        link_name = sstrdup(NULL, token);
       else
         link_name = actual_name;
 
@@ -6474,7 +6463,7 @@ struct SL_Variable collections_create_collection_fn(struct SL_Code *code,
       }
       struct SL_Function link_func = sl_copy_function(*link_func_p);
       free(link_func.name);
-      link_func.name = strdup(link_name);
+      link_func.name = sstrdup(NULL, link_name);
       link_func.hash = sl_hash_string(link_name);
       collections.collections[index]
           .functions[collections.collections[index].total_funcs++] = link_func;
@@ -6643,7 +6632,7 @@ struct SL_Variable net_recv_generic_fn(struct SL_Code *code,
 
   return_var.type = STRING;
   buffer[read_size] = '\0';
-  return_var.vals = strdup(buffer);
+  return_var.vals = sstrdup(NULL, buffer);
   free(buffer);
   return return_var;
 }
@@ -7170,7 +7159,7 @@ struct SL_Variable net_resolve_win_fn(struct SL_Code *code,
   struct in_addr **addr_list = (struct in_addr **)he->h_addr_list;
 
   return_var.type = STRING;
-  return_var.vals = strdup(inet_ntoa(*addr_list[0]));
+  return_var.vals = sstrdup(NULL, inet_ntoa(*addr_list[0]));
   return return_var;
 }
 
@@ -7530,7 +7519,7 @@ struct SL_Variable net_resolve_posix_fn(struct SL_Code *code,
   struct in_addr **addr_list = (struct in_addr **)he->h_addr_list;
 
   return_var.type = STRING;
-  return_var.vals = strdup(inet_ntoa(*addr_list[0]));
+  return_var.vals = sstrdup(NULL, inet_ntoa(*addr_list[0]));
   return return_var;
 }
 
@@ -10717,7 +10706,7 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
       if (used_collections == 1)
         break;
       used_collections = 1;
-      collections.collections = calloc(SL_INIT, sizeof(struct SL_Collection));
+      collections.collections = scalloc(NULL, SL_INIT, sizeof(struct SL_Collection));
       collections.size = 0;
       collections.capacity = SL_INIT;
 
@@ -10961,7 +10950,7 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
         break;
       used_net = 1;
       fd_list_capacity = SL_INIT;
-      fd_list = calloc(fd_list_capacity, sizeof(struct SL_FD_List));
+      fd_list = scalloc(NULL, fd_list_capacity, sizeof(struct SL_FD_List));
       fd_list_size = 0;
       /* FIXEDS */
 #ifdef AF_UNSPEC
@@ -11714,7 +11703,7 @@ struct SL_Variable use_fn(struct SL_Code *code, struct SL_L_Function func,
       if (used_list == 1)
         break;
       used_list = 1;
-      LISTS = calloc(SL_INIT, sizeof(struct SL_List));
+      LISTS = scalloc(NULL, SL_INIT, sizeof(struct SL_List));
       sl_add_func(code, "List.new", List_new_fn);
       sl_add_func(code, "List.push", List_push_fn);
       sl_add_func(code, "List.pop", List_pop_fn);
@@ -11905,7 +11894,7 @@ void init_sl_stdlib(struct SL_Code *sl_code, int argc, char **argv) {
   srand(time(NULL));
   arguments = smalloc(NULL, argc * sizeof(char *));
   for (int i = 0; i < argc; i++) {
-    arguments[i] = strdup(argv[i]);
+    arguments[i] = sstrdup(NULL, argv[i]);
   }
   argcN = argc;
   use_code = sl_code;

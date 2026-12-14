@@ -4,6 +4,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define INT64MAX (9223372036854775807)
+#define INT64MIN (-9223372036854775808)
+#define UINT64MAX (18446744073709551615)
+
 #define INT32MAX 2147483647
 #define INT32MIN (-2147483647)
 
